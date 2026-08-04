@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter analyze *)",
+      "Bash(flutter pub *)",
+      "Bash(wc -l \"C:\\\\Users\\\\Administrador\\\\Downloads\\\\Supabase Snippet Untitled query.csv\")",
+      "Read(//c/Users/Administrador/Pictures/**)",
+      "Read(//c/Users/ADMINI~1/AppData/Local/Temp/claude/**)",
+      "Bash(mkdir -p \"C:\\\\Users\\\\Administrador\\\\Documents\\\\constructora_villeda_erp\\\\assets\\\\images\" && cp \"C:\\\\Users\\\\Administrador\\\\Downloads\\\\ChatGPT Image 2 ago 2026, 09_24_42.png\" \"C:\\\\Users\\\\Administrador\\\\Documents\\\\constructora_villeda_erp\\\\assets\\\\images\\\\logo.png\" && ls -la \"C:\\\\Users\\\\Administrador\\\\Documents\\\\constructora_villeda_erp\\\\assets\\\\images\")",
+      "Bash(flutter devices *)",
+      "Bash(grep -n \"saveFile\" \"C:\\\\Users\\\\Administrador\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\\\\file_picker-8.3.7\\\\lib\\\\src\\\\file_picker.dart\" | head -20)",
+      "Bash(dart format *)",
+      "Bash(mkdir -p \"C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-Administrador-Documents-constructora-villeda-erp\\\\c9f257be-3662-4503-8e01-994f67ce595e\\\\scratchpad\\\\figma_design\")",
+      "Bash(unzip -o \"C:\\\\Users\\\\Administrador\\\\Downloads\\\\Premium ERP Dashboard Design.zip\")",
+      "Bash(grep -n -B2 \"elevation: 3,$\" lib/clientes.dart lib/cotizacion_form.dart lib/cotizaciones.dart lib/dashboard.dart lib/empleados.dart lib/factura_form.dart lib/facturas.dart lib/gastos.dart lib/login.dart lib/pagos.dart lib/productos.dart lib/proyectos.dart)",
+      "Bash(grep -rn \"elevation: 3,$\" lib/)",
+      "Bash(flutter build *)",
+      "Bash(find \"C:\\\\Users\\\\Administrador\\\\AppData\\\\Local\\\\Pub\\\\Cache\\\\hosted\\\\pub.dev\" -maxdepth 1 -iname \"pdf-*\" -type d 2>/dev/null)",
+      "Bash(xargs grep -l \"class BoxConstraints\")",
+      "Bash(flutter test *)",
+      "Bash(tasklist)",
+      "Bash(taskkill //F //IM dartaotruntime.exe)",
+      "Bash(taskkill //F //IM flutter_tester.exe)",
+      "Bash(taskkill //F //IM dartvm.exe)",
+      "Bash(echo \"EXIT_CODE=$?\")",
+      "Bash(explorer \"C:\\\\Users\\\\Administrador\\\\Documents\\\\constructora_villeda_erp\\\\build\\\\windows\\\\x64\\\\runner\\\\Release\")",
+      "Bash(flutter --version)"
+    ]
+  }
+}

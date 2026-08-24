@@ -10,6 +10,8 @@ import 'models/pago.dart';
 import 'pdf/pdf_boleta_pago.dart';
 import 'whatsap/enviar_boleta.dart';
 
+import 'utils/cache_local.dart';
+import 'utils/cola_sincronizacion.dart';
 import 'utils/sesion_actual.dart';
 
 import 'widgets/titulo_pagina.dart';
@@ -39,16 +41,23 @@ class _PagosEmpleadoPageState extends State<PagosEmpleadoPage> {
       cargando = true;
     });
 
+    final claveCache = 'pagos_${widget.empleado.id}';
+
     try {
       final datos = await DatabaseService.obtenerPagos(widget.empleado.id!);
+      await CacheLocal.guardar(claveCache, datos);
 
       pagos = datos.map((e) => Pago.fromMap(e)).toList();
     } catch (e) {
-      if (!mounted) return;
+      final cache = await CacheLocal.leer(claveCache);
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cache != null) {
+        pagos = cache.map((e) => Pago.fromMap(e)).toList();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {
@@ -71,14 +80,26 @@ class _PagosEmpleadoPageState extends State<PagosEmpleadoPage> {
     if (resultado == null) return;
 
     try {
-      await DatabaseService.insertarPago(resultado.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => DatabaseService.insertarPago(resultado.toMap()),
+        tabla: 'pagos',
+        tipo: 'crear',
+        datos: resultado.toMap(),
+      );
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(content: Text("Pago registrado correctamente")),
+          SnackBar(
+            content: Text(
+              fueOffline
+                  ? "Sin conexión: el pago se guardó en este dispositivo "
+                        "y se subirá cuando haya señal"
+                  : "Pago registrado correctamente",
+            ),
+          ),
         );
 
       cargarPagos();
@@ -103,14 +124,28 @@ class _PagosEmpleadoPageState extends State<PagosEmpleadoPage> {
     if (resultado == null) return;
 
     try {
-      await DatabaseService.actualizarPago(pago.id!, resultado.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () =>
+            DatabaseService.actualizarPago(pago.id!, resultado.toMap()),
+        tabla: 'pagos',
+        tipo: 'editar',
+        datos: resultado.toMap(),
+        id: pago.id,
+      );
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(content: Text("Pago actualizado correctamente")),
+          SnackBar(
+            content: Text(
+              fueOffline
+                  ? "Sin conexión: se guardó en este dispositivo y se "
+                        "subirá cuando haya señal"
+                  : "Pago actualizado correctamente",
+            ),
+          ),
         );
 
       cargarPagos();

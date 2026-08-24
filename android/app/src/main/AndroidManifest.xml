@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Necesario en release: sin esto la app no puede conectarse a
+         Supabase en un APK de producción (en debug/profile ya venía
+         incluido automáticamente, solo para desarrollo). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
     <application
-        android:label="constructora_villeda_erp"
+        android:label="VilledaConstructions"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -10,6 +10,7 @@ import '../models/proyecto.dart';
 
 import '../pdf/pdf_reporte.dart';
 
+import '../utils/colores.dart';
 import '../utils/guardar_archivo.dart';
 import '../widgets/titulo_pagina.dart';
 
@@ -134,11 +135,11 @@ class _ReporteGastosPageState extends State<ReporteGastosPage> {
     }).toList();
   }
 
-  // El PDF usa menos columnas que la pantalla/Excel (sin categoría, que
-  // no es tan relevante impresa) pero sí incluye el comprobante como
-  // miniatura real.
+  // El PDF usa las mismas columnas que la pantalla/Excel, pero además
+  // incluye el comprobante como miniatura real (no solo "Sí"/"No").
   List<String> get columnasPdf => [
     "Fecha",
+    "Categoría",
     "Descripción",
     "Proveedor",
     "Proyecto",
@@ -176,6 +177,7 @@ class _ReporteGastosPageState extends State<ReporteGastosPage> {
 
       filas.add([
         gasto.fecha,
+        gasto.categoria,
         gasto.descripcion,
         gasto.proveedor,
         nombreProyecto(gasto.proyectoId),
@@ -451,7 +453,7 @@ class _ReporteGastosPageState extends State<ReporteGastosPage> {
                     child: SingleChildScrollView(
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(
-                          Colors.grey.shade200,
+                          context.colorFondoSuave,
                         ),
                         columns: const [
                           DataColumn(

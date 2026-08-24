@@ -1,34 +1,31 @@
 IDEAS PARA VERSIONES FUTURAS - Constructora Villeda ERP
 =========================================================
 
-1. CUENTAS POR PAGAR A PROVEEDORES
------------------------------------
-Hoy existen los "abonos" para que un cliente pague una factura en partes
-y se sepa cuanto debe. Falta el lado contrario: cuando se compra material
-a credito (no de contado), poder registrar cuanto se le debe a cada
-proveedor y abonarle poco a poco, igual que se hizo con las facturas de
-clientes. Ya existe el directorio de proveedores (solo nombre) como base
-para construir esto.
+SELECCIONADAS PARA TRABAJAR (elegidas por Marlon)
+-----------------------------------------------------
+Orden sugerido: 1, 2, 3, 7, 8, 10, 11
+
+1. Bitacora de quien hizo que (auditoria)
+2. Cierre de sesion automatico por inactividad
+3. Busqueda global
+7. App movil
+8. Facturacion electronica / DTE
+10. Modo sin conexion (offline)
+11. Plantillas de cotizacion por tipo de proyecto
+
+(El detalle de cada una esta mas abajo, en su seccion correspondiente.)
 
 
-2. BITACORA DE QUIEN HIZO QUE (AUDITORIA)
--------------------------------------------
+SEGURIDAD Y CONTROL
+---------------------
+
+1. BITACORA DE QUIEN HIZO QUE (AUDITORIA)
 Ya existen roles (admin/empleado) y puede haber varias personas usando
 el sistema, pero no hay registro de quien creo, edito o borro una
 factura, un gasto, un precio, etc. Con dinero de por medio, sirve para
 saber que paso cuando algo no cuadra.
 
-
-3. BUSQUEDA GLOBAL
---------------------
-Cada pantalla (Clientes, Facturas, Productos, etc.) tiene su propio
-buscador local. Falta una sola caja de busqueda que, por ejemplo al
-escribir el nombre de un cliente, muestre de una vez sus facturas,
-cotizaciones y proyectos relacionados.
-
-
-4. CIERRE DE SESION AUTOMATICO POR INACTIVIDAD
--------------------------------------------------
+2. CIERRE DE SESION AUTOMATICO POR INACTIVIDAD
 Con roles y datos financieros de por medio, si alguien deja la
 computadora abierta con sesion de administrador, cualquiera puede
 editar o borrar informacion. Cerrar la sesion sola despues de un tiempo
@@ -36,15 +33,65 @@ sin actividad (ej. 15-30 minutos) es una capa de seguridad barata de
 agregar.
 
 
+USO DIARIO MAS RAPIDO
+------------------------
+
+3. BUSQUEDA GLOBAL
+Cada pantalla (Clientes, Facturas, Productos, etc.) tiene su propio
+buscador local. Falta una sola caja de busqueda que, por ejemplo al
+escribir el nombre de un cliente, muestre de una vez sus facturas,
+cotizaciones y proyectos relacionados.
+
+4. RENTABILIDAD REAL POR PROYECTO
+Ver ingresos menos gastos menos mano de obra, por proyecto, para saber
+cuales proyectos realmente dejan ganancia y cuales no.
+
+
+DE CARA AL CLIENTE
+---------------------
+
+5. PORTAL DEL CLIENTE
+Un link de solo lectura para que el cliente vea su cotizacion o factura
+en cualquier momento, sin tener que estar mandando el PDF cada vez.
+
+6. APROBACION DIGITAL DE COTIZACIONES
+Que el cliente apruebe con un clic o firma digital en vez de contestar
+por WhatsApp.
+
+
+CRECIMIENTO A FUTURO (mas grandes, requieren mas tiempo o tramites)
+-----------------------------------------------------------------------
+
+7. APP MOVIL
+Mismo codigo Flutter, agregando la plataforma Android para instalarla
+como aplicacion real en el celular.
+
+8. FACTURACION ELECTRONICA / DTE (Ministerio de Hacienda)
+Requiere tramite legal ante Hacienda, no es solo un cambio tecnico.
+
+9. NOMINA CON DESCUENTOS DE LEY (ISSS, AFP, Renta)
+Calculos automaticos de ley para el pago de empleados.
+
+
+OPERACION EN OBRA
+--------------------
+
+10. MODO SIN CONEXION (OFFLINE)
+Poder registrar gastos o avances desde el celular cuando no hay
+internet en la obra, y que se sincronice solo cuando vuelva la senal.
+
+
+COMERCIAL
+-----------
+
+11. PLANTILLAS DE COTIZACION POR TIPO DE PROYECTO
+Para no armar cada cotizacion desde cero cuando son trabajos
+parecidos, se elige una plantilla base y se ajusta.
+
+
 -------------------------------------------------------
-Otras ideas ya conversadas anteriormente (para referencia):
-- Facturacion Electronica / DTE (Ministerio de Hacienda) - pendiente legal
-- Nomina con descuentos de ley (ISSS, AFP, Renta) - pendiente legal
-- App movil (mismo codigo Flutter, agregar plataforma Android)
-- Portal del cliente (link de solo lectura para ver su cotizacion/factura)
-- Aprobacion digital de cotizaciones (firma/clic en vez de WhatsApp)
-- Correo electronico automatico (gratis, sin clics) para enviar PDFs
-- Rentabilidad real por proyecto (ingresos - gastos - mano de obra)
-- Respaldo automatico programado
-- Mover logica critica (descuento de stock, sincronizar estado de
-  factura con abonos) a triggers de Supabase en vez del cliente Flutter
+YA IMPLEMENTADO (para referencia, ya no son pendientes):
+- Cuentas por pagar a proveedores -> seccion "Deudas" con abonos
+- Respaldo automatico programado -> Edge Function + bucket de Supabase
+- Correo electronico para enviar PDFs (boleta, factura, cotizacion)
+- Notificaciones (campana) de stock bajo, facturas y cotizaciones

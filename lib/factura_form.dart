@@ -10,6 +10,8 @@ import 'models/factura.dart';
 
 import 'utils/colores.dart';
 import 'utils/formatos.dart';
+import 'utils/responsive.dart';
+import 'utils/sesion_actual.dart';
 
 import 'widgets/boton_guardar.dart';
 import 'widgets/selector_producto.dart';
@@ -43,6 +45,12 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
   List<Cliente> clientes = [];
   List<Proyecto> proyectos = [];
   List<Producto> productos = [];
+
+  /// Solo los productos activos se pueden elegir en líneas nuevas
+  /// (un producto suspendido no desaparece del historial, pero ya no
+  /// se puede seguir facturando).
+  List<Producto> get productosActivos =>
+      productos.where((p) => p.activo).toList();
 
   List<Map<String, dynamic>> detalle = [];
 
@@ -167,6 +175,51 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
     });
   }
 
+  /// Compara [cantidad] contra el stock de [producto]. Si no se pasa
+  /// del stock, la devuelve tal cual. Si se pasa: un admin puede
+  /// seguir (solo se le avisa), pero cualquier otro usuario queda
+  /// limitado a lo que hay disponible.
+  double validarCantidadContraStock(Producto producto, double cantidad) {
+    // El admin sí puede agotar el stock (incluso dejarlo en 0 o
+    // negativo), pero siempre se le avisa.
+    if (SesionActual.esAdmin) {
+      if (cantidad > producto.stock) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.orange,
+              content: Text(
+                "Atención: solo hay ${producto.stock.toStringAsFixed(0)} "
+                "unidades de \"${producto.nombre}\" en stock",
+              ),
+            ),
+          );
+      }
+      return cantidad;
+    }
+
+    // Cualquier otro usuario no puede dejar el stock en 0: siempre
+    // debe quedar al menos 1 unidad disponible.
+    final maximoPermitido = producto.stock > 0 ? producto.stock - 1 : 0.0;
+
+    if (cantidad <= maximoPermitido) return cantidad;
+
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            "No puedes dejar \"${producto.nombre}\" en 0: debe quedar "
+            "al menos 1 en existencia. Se ajustó la cantidad a "
+            "${maximoPermitido.toStringAsFixed(0)}.",
+          ),
+        ),
+      );
+
+    return maximoPermitido;
+  }
+
   void calcularTotales() {
     subtotal = 0;
 
@@ -223,6 +276,34 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
           const SnackBar(content: Text("El precio no puede ser negativo")),
         );
       return;
+    }
+
+    // Última barrera antes de guardar: un usuario que no sea admin no
+    // puede dejar el stock en 0 (el admin sí puede, ya se le avisó al
+    // escribir la cantidad).
+    if (!SesionActual.esAdmin) {
+      for (final item in detalle) {
+        final producto = item["producto"] as Producto?;
+        if (producto == null) continue;
+
+        final cantidad = item["cantidad"] as double;
+        final maximoPermitido = producto.stock > 0 ? producto.stock - 1 : 0.0;
+
+        if (cantidad > maximoPermitido) {
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  "No puedes dejar \"${producto.nombre}\" en 0 "
+                  "(máximo disponible: "
+                  "${maximoPermitido.toStringAsFixed(0)})",
+                ),
+              ),
+            );
+          return;
+        }
+      }
     }
 
     setState(() {
@@ -313,7 +394,7 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
               padding: const EdgeInsets.all(20),
               child: Center(
                 child: Container(
-                  width: 1100,
+                  width: anchoTarjeta(context, 1100),
                   padding: const EdgeInsets.all(25),
                   decoration: BoxDecoration(
                     color: context.colorFondoTarjeta,
@@ -541,8 +622,15 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
                                             width: 220,
                                             child: _CeldaProducto(
                                               item: item,
-                                              productos: productos,
+                                              productos: productosActivos,
                                               onSeleccionar: (producto) {
+                                                final cantidad =
+                                                    validarCantidadContraStock(
+                                                      producto,
+                                                      item["cantidad"]
+                                                          as double,
+                                                    );
+
                                                 setState(() {
                                                   item["producto"] = producto;
                                                   item["producto_id"] =
@@ -551,10 +639,15 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
                                                       producto.nombre;
                                                   item["precio"] =
                                                       producto.precioVenta;
+                                                  item["cantidad"] = cantidad;
                                                   item["total"] =
-                                                      (item["cantidad"]
-                                                          as double) *
+                                                      cantidad *
                                                       producto.precioVenta;
+                                                  item["_version"] =
+                                                      ((item["_version"]
+                                                                  as int?) ??
+                                                              0) +
+                                                          1;
                                                 });
 
                                                 calcularTotales();
@@ -593,6 +686,9 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
                                           SizedBox(
                                             width: 80,
                                             child: TextFormField(
+                                              key: ValueKey(
+                                                'cantidad_${index}_${item["_version"] ?? 0}',
+                                              ),
                                               initialValue: item["cantidad"]
                                                   .toString(),
                                               keyboardType:
@@ -608,12 +704,36 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
                                                 isDense: true,
                                               ),
                                               onChanged: (value) {
-                                                final cantidad =
+                                                var cantidad =
                                                     double.tryParse(value) ?? 0;
 
-                                                item["cantidad"] = cantidad;
-                                                item["total"] =
-                                                    cantidad * item["precio"];
+                                                final producto =
+                                                    item["producto"]
+                                                        as Producto?;
+
+                                                if (producto != null) {
+                                                  final validada =
+                                                      validarCantidadContraStock(
+                                                        producto,
+                                                        cantidad,
+                                                      );
+
+                                                  if (validada != cantidad) {
+                                                    cantidad = validada;
+                                                    item["_version"] =
+                                                        ((item["_version"]
+                                                                    as int?) ??
+                                                                0) +
+                                                            1;
+                                                  }
+                                                }
+
+                                                setState(() {
+                                                  item["cantidad"] = cantidad;
+                                                  item["total"] =
+                                                      cantidad *
+                                                      item["precio"];
+                                                });
 
                                                 calcularTotales();
                                               },

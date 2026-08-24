@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../utils/sesion_actual.dart';
 import '../utils/tema_controlador.dart';
 
+import 'centro_notificaciones.dart';
+
 class _ItemMenu {
   final IconData icono;
   final String etiqueta;
@@ -28,12 +30,14 @@ class SidebarPrincipal extends StatelessWidget {
   final VoidCallback onEmpleados;
   final VoidCallback onProyectos;
   final VoidCallback onGastos;
+  final VoidCallback onDeudas;
   final VoidCallback onCotizaciones;
   final VoidCallback onFacturas;
   final VoidCallback onReportes;
   final VoidCallback onRespaldo;
   final VoidCallback onConfiguracion;
-  final VoidCallback onCrearUsuario;
+  final VoidCallback onUsuarios;
+  final VoidCallback onAuditoria;
   final VoidCallback onCerrarSesion;
 
   const SidebarPrincipal({
@@ -45,12 +49,14 @@ class SidebarPrincipal extends StatelessWidget {
     required this.onEmpleados,
     required this.onProyectos,
     required this.onGastos,
+    required this.onDeudas,
     required this.onCotizaciones,
     required this.onFacturas,
     required this.onReportes,
     required this.onRespaldo,
     required this.onConfiguracion,
-    required this.onCrearUsuario,
+    required this.onUsuarios,
+    required this.onAuditoria,
     required this.onCerrarSesion,
   });
 
@@ -96,6 +102,11 @@ class SidebarPrincipal extends StatelessWidget {
             onTap: onGastos,
           ),
           _ItemMenu(
+            icono: Icons.money_off,
+            etiqueta: "Deudas",
+            onTap: onDeudas,
+          ),
+          _ItemMenu(
             icono: Icons.inventory_2,
             etiqueta: "Productos",
             onTap: onProductos,
@@ -132,9 +143,14 @@ class SidebarPrincipal extends StatelessWidget {
               onTap: onConfiguracion,
             ),
             _ItemMenu(
-              icono: Icons.person_add,
-              etiqueta: "Crear Usuario",
-              onTap: onCrearUsuario,
+              icono: Icons.manage_accounts,
+              etiqueta: "Usuarios",
+              onTap: onUsuarios,
+            ),
+            _ItemMenu(
+              icono: Icons.history_edu,
+              etiqueta: "Auditoría",
+              onTap: onAuditoria,
             ),
           ],
         ],
@@ -220,6 +236,7 @@ class SidebarPrincipal extends StatelessWidget {
                     ],
                   ),
                 ),
+                CentroNotificaciones(colorIcono: colorTextoSecundario),
                 IconButton(
                   tooltip: esOscuro ? "Modo claro" : "Modo oscuro",
                   onPressed: TemaControlador.alternar,

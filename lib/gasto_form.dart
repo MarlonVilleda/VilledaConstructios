@@ -8,7 +8,10 @@ import 'models/gasto.dart';
 import 'models/proyecto.dart';
 
 import 'storage/subir_imagen.dart';
+import 'utils/cache_local.dart';
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 
 import 'widgets/boton_guardar.dart';
 import 'widgets/titulo_pagina.dart';
@@ -82,6 +85,7 @@ class _GastoFormPageState extends State<GastoFormPage> {
   Future<void> cargarProyectos() async {
     try {
       final datos = await DatabaseService.obtenerProyectos();
+      await CacheLocal.guardar('proyectos', datos);
 
       proyectos = datos.map((e) => Proyecto.fromMap(e)).toList();
 
@@ -94,6 +98,13 @@ class _GastoFormPageState extends State<GastoFormPage> {
       }
     } catch (e) {
       debugPrint(e.toString());
+
+      // Sin conexión: se usa la última lista de proyectos guardada
+      // en este dispositivo, para poder seguir registrando gastos.
+      final cache = await CacheLocal.leer('proyectos');
+      if (cache != null) {
+        proyectos = cache.map((e) => Proyecto.fromMap(e)).toList();
+      }
     }
 
     if (mounted) {
@@ -106,6 +117,7 @@ class _GastoFormPageState extends State<GastoFormPage> {
   Future<void> cargarProveedores() async {
     try {
       final datos = await DatabaseService.obtenerProveedores();
+      await CacheLocal.guardar('proveedores', datos);
 
       if (mounted) {
         setState(() {
@@ -114,6 +126,13 @@ class _GastoFormPageState extends State<GastoFormPage> {
       }
     } catch (e) {
       debugPrint(e.toString());
+
+      final cache = await CacheLocal.leer('proveedores');
+      if (cache != null && mounted) {
+        setState(() {
+          proveedores = cache;
+        });
+      }
     }
   }
 
@@ -206,10 +225,32 @@ class _GastoFormPageState extends State<GastoFormPage> {
         observaciones: observacionesController.text.trim(),
       );
 
-      if (editando) {
-        await DatabaseService.actualizarGasto(gasto.id!, gasto.toMap());
-      } else {
-        await DatabaseService.insertarGasto(gasto.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => editando
+            ? DatabaseService.actualizarGasto(gasto.id!, gasto.toMap())
+            : DatabaseService.insertarGasto(gasto.toMap()),
+        tabla: 'gastos',
+        tipo: editando ? 'editar' : 'crear',
+        datos: gasto.toMap(),
+        id: editando ? gasto.id : null,
+      );
+
+      if (!mounted) return;
+
+      if (fueOffline) {
+        // No se pudo contactar al servidor: el gasto no se pierde,
+        // se guardó en este dispositivo y se sube automáticamente en
+        // cuanto haya señal.
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sin conexión: el gasto se guardó en este dispositivo y "
+                "se subirá automáticamente cuando haya señal",
+              ),
+            ),
+          );
       }
 
       if (!mounted) return;
@@ -331,7 +372,7 @@ class _GastoFormPageState extends State<GastoFormPage> {
               padding: const EdgeInsets.all(20),
               child: Center(
                 child: Container(
-                  width: 800,
+                  width: anchoTarjeta(context, 800),
                   padding: const EdgeInsets.all(25),
                   decoration: BoxDecoration(
                     color: context.colorFondoTarjeta,

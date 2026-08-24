@@ -1,22 +1,25 @@
+import 'dart:html' as html;
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
-
-/// Web: FilePicker dispara la descarga directamente cuando se le pasan
-/// los bytes.
+/// Web: dispara la descarga directo con un enlace temporal a un Blob.
+/// No se usa FilePicker aquí porque su saveFile() en la web requiere
+/// que el navegador todavía considere "reciente" el clic del usuario;
+/// si generar el respaldo tarda unos segundos, esa ventana se cierra y
+/// la descarga falla. Este método no depende de eso.
 Future<bool> guardarArchivo({
   required Uint8List bytes,
   required String nombreArchivo,
   required List<String> extensiones,
   String? dialogTitle,
 }) async {
-  final ruta = await FilePicker.platform.saveFile(
-    dialogTitle: dialogTitle,
-    fileName: nombreArchivo,
-    type: FileType.custom,
-    allowedExtensions: extensiones,
-    bytes: bytes,
-  );
+  final blob = html.Blob([bytes]);
+  final url = html.Url.createObjectUrlFromBlob(blob);
 
-  return ruta != null;
+  html.AnchorElement(href: url)
+    ..setAttribute("download", nombreArchivo)
+    ..click();
+
+  html.Url.revokeObjectUrl(url);
+
+  return true;
 }

@@ -3,7 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'login.dart';
 import 'utils/colores.dart';
+import 'utils/inactividad_controlador.dart';
 import 'utils/tema_controlador.dart';
+
+/// Clave global del Navigator: permite que InactividadControlador
+/// redirija al login desde fuera del árbol de widgets.
+final GlobalKey<NavigatorState> navegadorGlobal = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +19,8 @@ Future<void> main() async {
   );
 
   await TemaControlador.cargar();
+
+  InactividadControlador.iniciar(navegadorGlobal);
 
   runApp(const MyApp());
 }
@@ -27,9 +34,20 @@ class MyApp extends StatelessWidget {
       valueListenable: TemaControlador.modo,
       builder: (context, modoTema, _) {
         return MaterialApp(
-          title: 'Villeda Constructions',
+          navigatorKey: navegadorGlobal,
+          title: 'VilledaConstructions',
           debugShowCheckedModeBanner: false,
           themeMode: modoTema,
+          builder: (context, child) {
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => InactividadControlador.registrarActividad(),
+              onPointerMove: (_) => InactividadControlador.registrarActividad(),
+              onPointerSignal: (_) =>
+                  InactividadControlador.registrarActividad(),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           theme: ThemeData(
             useMaterial3: true,
             colorSchemeSeed: Colores.primario,
@@ -61,6 +79,33 @@ class MyApp extends StatelessWidget {
             floatingActionButtonTheme: const FloatingActionButtonThemeData(
               backgroundColor: Colores.primario,
               foregroundColor: Colors.white,
+            ),
+
+            // Estilo explícito de los campos de texto: sin esto, Material 3
+            // usa el azul generado del colorSchemeSeed para la etiqueta y
+            // el borde al enfocar un campo, que en varias pantallas queda
+            // poco legible sobre el fondo de la tarjeta.
+            inputDecorationTheme: InputDecorationTheme(
+              labelStyle: const TextStyle(color: Colores.textoSecundario),
+              floatingLabelStyle: const TextStyle(
+                color: Colores.primario,
+                fontWeight: FontWeight.w600,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Colores.borde),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Colores.borde),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(
+                  color: Colores.primario,
+                  width: 2,
+                ),
+              ),
             ),
 
             // Tarjetas planas con borde fino en vez de sombra pesada.
@@ -105,6 +150,30 @@ class MyApp extends StatelessWidget {
             floatingActionButtonTheme: const FloatingActionButtonThemeData(
               backgroundColor: Colores.primario,
               foregroundColor: Colors.white,
+            ),
+
+            // Mismo problema que en el tema claro: sin esto, la etiqueta y
+            // el borde al enfocar un campo usan un azul oscuro generado
+            // por Material 3 que casi no se distingue sobre el fondo
+            // oscuro de las tarjetas.
+            inputDecorationTheme: InputDecorationTheme(
+              labelStyle: const TextStyle(color: Colores.textoTerciario),
+              floatingLabelStyle: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Colores.bordeOscuro),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Colores.bordeOscuro),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Colors.white, width: 2),
+              ),
             ),
 
             cardTheme: CardThemeData(

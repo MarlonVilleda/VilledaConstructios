@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../utils/colores.dart';
 import '../utils/guardar_archivo.dart';
+import '../utils/responsive.dart';
 import '../widgets/titulo_pagina.dart';
 
 import 'backup.dart';
+import 'respaldo_automatico.dart';
 import 'restore.dart';
 
 class BackupPage extends StatefulWidget {
@@ -18,6 +20,96 @@ class BackupPage extends StatefulWidget {
 class _BackupPageState extends State<BackupPage> {
   bool generandoRespaldo = false;
   bool restaurando = false;
+  bool descargandoUltimo = false;
+
+  String? ultimoRespaldoTexto;
+  bool hayRespaldoEnStorage = false;
+
+  @override
+  void initState() {
+    super.initState();
+    cargarUltimoRespaldo();
+  }
+
+  /// Lee directamente el bucket "respaldos" en Supabase Storage (no
+  /// solo la fecha guardada en configuracion), para mostrar siempre
+  /// el estado real: el archivo más reciente que exista ahí, y nada
+  /// más aunque hubiera varios.
+  Future<void> cargarUltimoRespaldo() async {
+    final info = await RespaldoAutomatico.obtenerInfoUltimoRespaldo();
+
+    if (!mounted) return;
+
+    if (info == null) {
+      setState(() {
+        ultimoRespaldoTexto = "Todavía no hay un respaldo en Storage";
+        hayRespaldoEnStorage = false;
+      });
+      return;
+    }
+
+    final fechaTexto = info.updatedAt ?? info.createdAt;
+    final fecha = fechaTexto == null ? null : DateTime.tryParse(fechaTexto);
+
+    setState(() {
+      hayRespaldoEnStorage = true;
+      ultimoRespaldoTexto = fecha == null
+          ? "Último respaldo: ${info.name}"
+          : "Último respaldo: ${info.name} · "
+                "${fecha.toLocal().toString().substring(0, 16)}";
+    });
+  }
+
+  Future<void> descargarUltimoDeStorage() async {
+    setState(() {
+      descargandoUltimo = true;
+    });
+
+    try {
+      final bytes = await RespaldoAutomatico.descargarUltimoRespaldo();
+
+      if (!mounted) return;
+
+      if (bytes == null) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text("No se encontró ningún respaldo en Storage"),
+            ),
+          );
+      } else {
+        final guardado = await guardarArchivo(
+          bytes: bytes,
+          nombreArchivo: RespaldoAutomatico.nombreArchivo,
+          extensiones: ["json"],
+          dialogTitle: "Guardar último respaldo",
+        );
+
+        if (!mounted) return;
+
+        if (guardado) {
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              const SnackBar(content: Text("Respaldo descargado")),
+            );
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+
+    if (mounted) {
+      setState(() {
+        descargandoUltimo = false;
+      });
+    }
+  }
 
   Future<void> generarRespaldo() async {
     setState(() {
@@ -160,7 +252,7 @@ class _BackupPageState extends State<BackupPage> {
         child: Center(
           child: SingleChildScrollView(
             child: Container(
-              width: 650,
+              width: anchoTarjeta(context, 650),
               padding: const EdgeInsets.all(25),
               decoration: BoxDecoration(
                 color: context.colorFondoTarjeta,
@@ -180,6 +272,52 @@ class _BackupPageState extends State<BackupPage> {
                   ),
 
                   const SizedBox(height: 25),
+
+                  if (ultimoRespaldoTexto != null)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 20),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule,
+                            color: Color(0xff163A5F),
+                            size: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              ultimoRespaldoTexto!,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                          if (hayRespaldoEnStorage)
+                            TextButton.icon(
+                              onPressed: descargandoUltimo
+                                  ? null
+                                  : descargarUltimoDeStorage,
+                              icon: descargandoUltimo
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.download, size: 18),
+                              label: const Text("Descargar"),
+                            ),
+                        ],
+                      ),
+                    ),
 
                   Card(
                     color: Colors.blue.shade50,
@@ -201,6 +339,7 @@ class _BackupPageState extends State<BackupPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 18,
+                                  color: Colors.black87,
                                 ),
                               ),
                             ],
@@ -211,6 +350,7 @@ class _BackupPageState extends State<BackupPage> {
                             "información del sistema (clientes, "
                             "productos, empleados, proyectos, gastos, "
                             "cotizaciones, facturas y pagos).",
+                            style: TextStyle(color: Colors.black87),
                           ),
                           const SizedBox(height: 15),
                           SizedBox(
@@ -259,6 +399,7 @@ class _BackupPageState extends State<BackupPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 18,
+                                  color: Colors.black87,
                                 ),
                               ),
                             ],
@@ -269,6 +410,7 @@ class _BackupPageState extends State<BackupPage> {
                             "anteriormente. Los registros del respaldo "
                             "se agregan o actualizan; no se borra nada "
                             "de lo que ya existe.",
+                            style: TextStyle(color: Colors.black87),
                           ),
                           const SizedBox(height: 15),
                           SizedBox(

@@ -4,6 +4,7 @@ import 'database.dart';
 import 'models/cliente.dart';
 import 'cliente_form.dart';
 
+import 'utils/cache_local.dart';
 import 'utils/colores.dart';
 import 'utils/sesion_actual.dart';
 
@@ -39,6 +40,7 @@ class _ClientesPageState extends State<ClientesPage> {
 
     try {
       final datos = await DatabaseService.obtenerClientes();
+      await CacheLocal.guardar('clientes', datos);
 
       clientes = datos.map((e) => Cliente.fromMap(e)).toList();
 
@@ -46,11 +48,16 @@ class _ClientesPageState extends State<ClientesPage> {
     } catch (e) {
       debugPrint(e.toString());
 
-      if (!mounted) return;
+      final cache = await CacheLocal.leer('clientes');
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cache != null) {
+        clientes = cache.map((e) => Cliente.fromMap(e)).toList();
+        clientesFiltrados = List.from(clientes);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {

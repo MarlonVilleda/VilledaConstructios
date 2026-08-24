@@ -5,6 +5,8 @@ import 'database.dart';
 import 'models/gasto.dart';
 import 'gasto_form.dart';
 
+import 'utils/cache_local.dart';
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
 import 'utils/sesion_actual.dart';
 
@@ -30,6 +32,11 @@ class _GastosPageState extends State<GastosPage> {
   void initState() {
     super.initState();
     cargarGastos();
+    ColaSincronizacion.actualizarContador();
+    ColaSincronizacion.sincronizar().then((_) {
+      ColaSincronizacion.actualizarContador();
+      cargarGastos();
+    });
   }
 
   Future<void> cargarGastos() async {
@@ -39,17 +46,25 @@ class _GastosPageState extends State<GastosPage> {
 
     try {
       final datos = await DatabaseService.obtenerGastos();
+      await CacheLocal.guardar('gastos', datos);
 
       gastos = datos.map((e) => Gasto.fromMap(e)).toList();
       gastosFiltrados = List.from(gastos);
     } catch (e) {
       debugPrint(e.toString());
 
-      if (!mounted) return;
+      // Sin conexión: se muestra la última lista guardada en este
+      // dispositivo en vez de un error.
+      final cache = await CacheLocal.leer('gastos');
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cache != null) {
+        gastos = cache.map((e) => Gasto.fromMap(e)).toList();
+        gastosFiltrados = List.from(gastos);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {
@@ -57,6 +72,12 @@ class _GastosPageState extends State<GastosPage> {
         cargando = false;
       });
     }
+  }
+
+  Future<void> sincronizarAhora() async {
+    await ColaSincronizacion.sincronizar();
+    await ColaSincronizacion.actualizarContador();
+    cargarGastos();
   }
 
   void buscarGasto(String texto) {
@@ -192,7 +213,45 @@ class _GastosPageState extends State<GastosPage> {
               titulo: "Gastos",
               subtitulo: "Control de gastos por proyecto",
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 15),
+            ValueListenableBuilder<int>(
+              valueListenable: ColaSincronizacion.pendientes,
+              builder: (context, pendientes, _) {
+                if (pendientes == 0) return const SizedBox.shrink();
+
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 15),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cloud_off, color: Colors.orange),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          "$pendientes gasto(s) pendiente(s) de "
+                          "sincronizar (guardados en este dispositivo)",
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.orange,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: sincronizarAhora,
+                        child: const Text("Sincronizar ahora"),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(

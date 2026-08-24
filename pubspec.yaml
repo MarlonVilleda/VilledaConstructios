@@ -63,6 +63,9 @@ dependencies:
   # Fase 5: recordar el modo oscuro entre sesiones
   shared_preferences: ^2.3.3
 
+  # Fase 6: hash local para poder iniciar sesión sin conexión
+  crypto: ^3.0.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

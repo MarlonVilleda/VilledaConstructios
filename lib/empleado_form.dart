@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'database.dart';
 import 'models/empleado.dart';
 
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 import 'utils/validaciones.dart';
 
 import 'widgets/boton_guardar.dart';
@@ -108,13 +110,32 @@ class _EmpleadoFormPageState extends State<EmpleadoFormPage> {
         observaciones: observacionesController.text.trim(),
       );
 
-      if (editando) {
-        await DatabaseService.actualizarEmpleado(
-          empleado.id!,
-          empleado.toMap(),
-        );
-      } else {
-        await DatabaseService.insertarEmpleado(empleado.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => editando
+            ? DatabaseService.actualizarEmpleado(
+                empleado.id!,
+                empleado.toMap(),
+              )
+            : DatabaseService.insertarEmpleado(empleado.toMap()),
+        tabla: 'empleados',
+        tipo: editando ? 'editar' : 'crear',
+        datos: empleado.toMap(),
+        id: editando ? empleado.id : null,
+      );
+
+      if (!mounted) return;
+
+      if (fueOffline) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sin conexión: se guardó en este dispositivo y se "
+                "subirá automáticamente cuando haya señal",
+              ),
+            ),
+          );
       }
 
       if (!mounted) return;
@@ -147,7 +168,7 @@ class _EmpleadoFormPageState extends State<EmpleadoFormPage> {
         padding: const EdgeInsets.all(20),
         child: Center(
           child: Container(
-            width: 800,
+            width: anchoTarjeta(context, 800),
             padding: const EdgeInsets.all(25),
             decoration: BoxDecoration(
               color: context.colorFondoTarjeta,

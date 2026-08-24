@@ -131,7 +131,7 @@ class PdfCotizacion {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    empresa.isEmpty ? "Villeda Constructions" : empresa,
+                    empresa.isEmpty ? "VilledaConstructions" : empresa,
                     style: pw.TextStyle(
                       fontSize: 20,
                       fontWeight: pw.FontWeight.bold,

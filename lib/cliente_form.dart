@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'database.dart';
 import 'models/cliente.dart';
 
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 import 'utils/validaciones.dart';
 
 import 'widgets/boton_guardar.dart';
@@ -155,10 +157,29 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
 
         observaciones: observacionesController.text,
       );
-      if (editando) {
-        await DatabaseService.actualizarCliente(cliente.id!, cliente.toMap());
-      } else {
-        await DatabaseService.insertarCliente(cliente.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => editando
+            ? DatabaseService.actualizarCliente(cliente.id!, cliente.toMap())
+            : DatabaseService.insertarCliente(cliente.toMap()),
+        tabla: 'clientes',
+        tipo: editando ? 'editar' : 'crear',
+        datos: cliente.toMap(),
+        id: editando ? cliente.id : null,
+      );
+
+      if (!mounted) return;
+
+      if (fueOffline) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sin conexión: se guardó en este dispositivo y se "
+                "subirá automáticamente cuando haya señal",
+              ),
+            ),
+          );
       }
 
       if (!mounted) return;
@@ -195,7 +216,7 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
 
         child: Center(
           child: Container(
-            width: 800,
+            width: anchoTarjeta(context, 800),
 
             padding: const EdgeInsets.all(25),
 

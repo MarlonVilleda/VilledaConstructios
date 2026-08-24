@@ -10,6 +10,7 @@ import 'models/cotizacion.dart';
 
 import 'utils/colores.dart';
 import 'utils/formatos.dart';
+import 'utils/responsive.dart';
 
 import 'widgets/boton_guardar.dart';
 import 'widgets/selector_producto.dart';
@@ -42,6 +43,12 @@ class _CotizacionFormPageState extends State<CotizacionFormPage> {
   List<Cliente> clientes = [];
   List<Proyecto> proyectos = [];
   List<Producto> productos = [];
+
+  /// Solo los productos activos se pueden elegir en líneas nuevas
+  /// (un producto suspendido no desaparece del historial, pero ya no
+  /// se puede seguir cotizando).
+  List<Producto> get productosActivos =>
+      productos.where((p) => p.activo).toList();
 
   List<Map<String, dynamic>> detalle = [];
 
@@ -431,7 +438,7 @@ class _CotizacionFormPageState extends State<CotizacionFormPage> {
         padding: const EdgeInsets.all(20),
         child: Center(
           child: Container(
-            width: 1100,
+            width: anchoTarjeta(context, 1100),
             padding: const EdgeInsets.all(25),
             decoration: BoxDecoration(
               color: context.colorFondoTarjeta,
@@ -641,7 +648,7 @@ class _CotizacionFormPageState extends State<CotizacionFormPage> {
                                       width: 220,
                                       child: _CeldaProducto(
                                         item: item,
-                                        productos: productos,
+                                        productos: productosActivos,
                                         onSeleccionar: (producto) {
                                           setState(() {
                                             item["producto"] = producto;

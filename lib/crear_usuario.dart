@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'database.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 
 class CrearUsuarioPage extends StatefulWidget {
   const CrearUsuarioPage({super.key});
@@ -44,12 +45,13 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
       return;
     }
 
-    if (passwordController.text.length < 6) {
+    if (passwordController.text.length < 4 ||
+        passwordController.text.length > 8) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
           const SnackBar(
-            content: Text("La contraseña debe tener al menos 6 caracteres"),
+            content: Text("La contraseña debe tener entre 4 y 8 caracteres"),
           ),
         );
       return;
@@ -125,7 +127,7 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
       ),
       body: Center(
         child: Container(
-          width: 450,
+          width: anchoTarjeta(context, 450),
           padding: const EdgeInsets.all(30),
           decoration: BoxDecoration(
             color: context.colorFondoTarjeta,
@@ -175,8 +177,10 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
               TextField(
                 controller: passwordController,
                 obscureText: ocultar1,
+                maxLength: 8,
                 decoration: InputDecoration(
                   labelText: "Contraseña",
+                  helperText: "Entre 4 y 8 caracteres",
                   border: const OutlineInputBorder(),
                   prefixIcon: const Icon(Icons.lock),
                   suffixIcon: IconButton(
@@ -197,6 +201,7 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
               TextField(
                 controller: confirmarController,
                 obscureText: ocultar2,
+                maxLength: 8,
                 decoration: InputDecoration(
                   labelText: "Confirmar contraseña",
                   border: const OutlineInputBorder(),

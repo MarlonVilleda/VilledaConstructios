@@ -9,10 +9,13 @@ import 'pdf_logo.dart';
 /// ingresos, etc.). Recibe columnas/filas ya formateadas; cada celda
 /// puede ser texto o un pw.Widget (por ejemplo, una miniatura de imagen).
 ///
-/// Usa TableHelper.fromTextArray, que ajusta el ancho de las columnas
-/// automáticamente para que la tabla nunca se salga de la hoja (un
-/// intento anterior con anchos manuales (FlexColumnWidth) producía
-/// columnas invisibles/cortadas).
+/// Usa TableHelper.fromTextArray con columnas de ancho proporcional
+/// (FlexColumnWidth) que siempre suman exactamente el ancho disponible
+/// de la hoja: el texto largo pasa a otra línea dentro de la celda en
+/// vez de que la tabla se salga físicamente de la página (eso pasaba
+/// antes con el ajuste "automático" de la librería: con varias
+/// columnas de texto largo, la tabla terminaba siendo más ancha que
+/// la hoja y las últimas columnas quedaban cortadas por el borde).
 class PdfReporte {
   static Future<Uint8List> generar({
     required String titulo,
@@ -21,6 +24,11 @@ class PdfReporte {
     required List<List<dynamic>> filas,
     String? totalLabel,
     String? totalValor,
+    String? notaFinal,
+    /// Peso relativo de cada columna (mismo orden que [columnas]). Si
+    /// no se indica, todas las columnas se reparten el ancho en
+    /// partes iguales.
+    List<int>? pesoColumnas,
     required Map<String, dynamic> configuracion,
   }) async {
     final documento = pw.Document();
@@ -37,7 +45,7 @@ class PdfReporte {
 
     documento.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.letter.landscape,
+        pageFormat: PdfPageFormat.letter,
         margin: const pw.EdgeInsets.all(32),
         header: (context) => pw.Column(
           children: [
@@ -61,7 +69,7 @@ class PdfReporte {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          empresa.isEmpty ? "Villeda Constructions" : empresa,
+                          empresa.isEmpty ? "VilledaConstructions" : empresa,
                           style: pw.TextStyle(
                             fontSize: 16,
                             fontWeight: pw.FontWeight.bold,
@@ -122,6 +130,15 @@ class PdfReporte {
           pw.TableHelper.fromTextArray(
             headers: columnas,
             data: filas,
+            columnWidths: {
+              for (var i = 0; i < columnas.length; i++)
+                i: pw.FlexColumnWidth(
+                  (pesoColumnas != null && i < pesoColumnas.length
+                          ? pesoColumnas[i]
+                          : 1)
+                      .toDouble(),
+                ),
+            },
             border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
             headerDecoration: pw.BoxDecoration(color: colorPrimario),
             headerStyle: pw.TextStyle(
@@ -162,6 +179,17 @@ class PdfReporte {
                     color: colorPrimario,
                   ),
                 ),
+              ),
+            ),
+          ],
+          if (notaFinal != null) ...[
+            pw.SizedBox(height: 10),
+            pw.Text(
+              notaFinal,
+              style: pw.TextStyle(
+                fontSize: 8,
+                color: PdfColors.grey600,
+                fontStyle: pw.FontStyle.italic,
               ),
             ),
           ],

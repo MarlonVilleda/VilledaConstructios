@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'cambiar_password_obligatorio.dart';
 import 'dashboard.dart';
 import 'database.dart';
 
 import 'utils/colores.dart';
+import 'utils/credenciales_offline.dart';
+import 'utils/inactividad_controlador.dart';
+import 'utils/responsive.dart';
 import 'utils/sesion_actual.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  /// true cuando se llega aquí porque InactividadControlador cerró la
+  /// sesión sola, para avisarle al usuario por qué volvió al login.
+  final bool cerradaPorInactividad;
+
+  const LoginPage({super.key, this.cerradaPorInactividad = false});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -26,6 +35,21 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     cargarLogo();
+
+    if (widget.cerradaPorInactividad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sesión cerrada automáticamente por inactividad",
+              ),
+            ),
+          );
+      });
+    }
   }
 
   Future<void> cargarLogo() async {
@@ -59,32 +83,158 @@ class _LoginPageState extends State<LoginPage> {
       cargando = true;
     });
 
+    final usuarioTexto = usuarioController.text.trim();
+
     try {
-      final usuario = await DatabaseService.login(
-        usuarioController.text.trim(),
-        passwordController.text.trim(),
-      );
+      if (await DatabaseService.usuarioBloqueado(usuarioTexto)) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Demasiados intentos fallidos. Intente de nuevo en "
+                "unos minutos.",
+              ),
+            ),
+          );
+
+        setState(() {
+          cargando = false;
+        });
+
+        return;
+      }
+
+      final passwordTexto = passwordController.text.trim();
+
+      Map<String, dynamic>? usuario;
+      bool sinConexion = false;
+
+      try {
+        usuario = await DatabaseService.login(usuarioTexto, passwordTexto);
+      } on PostgrestException {
+        // Error real del servidor (no de conexión): se maneja abajo
+        // con el catch general, mostrando el mensaje tal cual.
+        rethrow;
+      } catch (_) {
+        sinConexion = true;
+      }
 
       if (!mounted) return;
 
-      if (usuario != null) {
+      if (sinConexion) {
+        // No se pudo ni siquiera contactar a Supabase: se intenta
+        // entrar en modo offline con el hash guardado del último
+        // login exitoso de este usuario en este dispositivo.
+        final rolOffline = await CredencialesOffline.verificar(
+          usuarioTexto,
+          passwordTexto,
+        );
+
+        if (!mounted) return;
+
+        if (rolOffline == null) {
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text(
+                  "Sin conexión y no hay una sesión guardada en este "
+                  "dispositivo para ese usuario",
+                ),
+              ),
+            );
+        } else {
+          SesionActual.usuario = usuarioTexto;
+          SesionActual.rol = rolOffline;
+          SesionActual.modoOffline = true;
+
+          InactividadControlador.registrarActividad();
+
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text(
+                  "Sin conexión: entraste en modo offline con los datos "
+                  "guardados en este dispositivo",
+                ),
+              ),
+            );
+
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const DashboardPage()),
+          );
+        }
+      } else if (usuario != null) {
+        SesionActual.usuario = usuarioTexto;
+        SesionActual.modoOffline = false;
+
+        await DatabaseService.resetearIntentosLogin(usuarioTexto);
+
         try {
           SesionActual.rol = await DatabaseService.obtenerRolUsuario(
-            usuarioController.text.trim(),
+            usuarioTexto,
           );
         } catch (_) {
-          // Falta correr la migración de "rol" en Supabase: se asume
-          // admin para no bloquear el acceso.
-          SesionActual.rol = "admin";
+          // Falta correr la migración de "rol" en Supabase (u otro
+          // error al consultarlo): se asume "empleado" (menor
+          // privilegio) en vez de abrir acceso de administrador por
+          // error.
+          SesionActual.rol = "empleado";
         }
 
         if (!mounted) return;
+
+        // Si un admin le reseteó la contraseña, primero debe crear
+        // la suya propia antes de entrar al resto del sistema.
+        final debeCambiarPassword = await DatabaseService
+            .debeCambiarPassword(usuarioTexto);
+
+        if (!mounted) return;
+
+        if (debeCambiarPassword) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  CambiarPasswordObligatorioPage(usuario: usuarioTexto),
+            ),
+          );
+
+          if (mounted) {
+            setState(() {
+              cargando = false;
+            });
+          }
+
+          return;
+        }
+
+        // Guarda el hash local para poder entrar sin conexión la
+        // próxima vez con este mismo usuario/contraseña.
+        await CredencialesOffline.guardar(
+          usuarioTexto,
+          passwordTexto,
+          SesionActual.rol,
+        );
+
+        if (!mounted) return;
+
+        InactividadControlador.registrarActividad();
 
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const DashboardPage()),
         );
       } else {
+        await DatabaseService.registrarIntentoFallido(usuarioTexto);
+
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
@@ -92,6 +242,8 @@ class _LoginPageState extends State<LoginPage> {
           );
       }
     } catch (e) {
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(e.toString())));
@@ -132,7 +284,7 @@ class _LoginPageState extends State<LoginPage> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Container(
-                width: 420,
+                width: anchoTarjeta(context, 420),
                 padding: const EdgeInsets.all(30),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -160,7 +312,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 15),
 
                     const Text(
-                      "Villeda Constructions",
+                      "VilledaConstructions",
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
@@ -254,7 +406,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 20),
 
                     const Text(
-                      "© Villeda Constructions ERP",
+                      "© VilledaConstructions ERP",
                       style: TextStyle(color: Colors.grey),
                     ),
                   ],

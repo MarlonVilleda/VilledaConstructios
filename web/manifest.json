@@ -1,11 +1,11 @@
 {
-    "name": "constructora_villeda_erp",
-    "short_name": "constructora_villeda_erp",
+    "name": "VilledaConstructions",
+    "short_name": "Villeda ERP",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#163A5F",
+    "theme_color": "#163A5F",
+    "description": "Sistema ERP de VilledaConstructions.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

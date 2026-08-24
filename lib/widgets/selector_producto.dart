@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/producto.dart';
 import '../utils/colores.dart';
+import '../utils/responsive.dart';
 
 /// Abre un diálogo con buscador para elegir rápidamente un producto del
 /// catálogo (filtra por código, nombre o categoría mientras se escribe).
@@ -59,7 +60,7 @@ class _DialogoSeleccionarProductoState
     return AlertDialog(
       title: const Text("Buscar Producto"),
       content: SizedBox(
-        width: 460,
+        width: anchoTarjeta(context, 460),
         height: 460,
         child: Column(
           children: [

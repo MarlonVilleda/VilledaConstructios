@@ -4,10 +4,12 @@ import 'database.dart';
 import 'models/producto.dart';
 import 'producto_form.dart';
 
+import 'utils/cache_local.dart';
 import 'utils/colores.dart';
 import 'utils/sesion_actual.dart';
 
 import 'widgets/buscador.dart';
+import 'widgets/estado_badge.dart';
 import 'widgets/titulo_pagina.dart';
 
 class ProductosPage extends StatefulWidget {
@@ -38,17 +40,23 @@ class _ProductosPageState extends State<ProductosPage> {
 
     try {
       final datos = await DatabaseService.obtenerProductos();
+      await CacheLocal.guardar('productos', datos);
 
       productos = datos.map((e) => Producto.fromMap(e)).toList();
       productosFiltrados = List.from(productos);
     } catch (e) {
       debugPrint(e.toString());
 
-      if (!mounted) return;
+      final cache = await CacheLocal.leer('productos');
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cache != null) {
+        productos = cache.map((e) => Producto.fromMap(e)).toList();
+        productosFiltrados = List.from(productos);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {
@@ -99,12 +107,22 @@ class _ProductosPageState extends State<ProductosPage> {
     }
   }
 
-  Future<void> eliminarProducto(Producto producto) async {
-    final eliminar = await showDialog<bool>(
+  /// Por control de inventario, un producto nunca se borra: solo se
+  /// suspende (deja de poder elegirse en cotizaciones/facturas
+  /// nuevas, pero el historial que ya lo usa no se pierde).
+  Future<void> alternarActivoProducto(Producto producto) async {
+    final suspender = producto.activo;
+
+    final confirmar = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text("Eliminar Producto"),
-        content: Text("¿Desea eliminar \"${producto.nombre}\"?"),
+        title: Text(suspender ? "Suspender Producto" : "Reactivar Producto"),
+        content: Text(
+          suspender
+              ? "¿Desea suspender \"${producto.nombre}\"? Ya no se podrá "
+                    "elegir en cotizaciones o facturas nuevas."
+              : "¿Desea reactivar \"${producto.nombre}\"?",
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -113,26 +131,32 @@ class _ProductosPageState extends State<ProductosPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
+              backgroundColor: suspender ? Colors.red : Colors.green,
               foregroundColor: Colors.white,
             ),
-            child: const Text("Eliminar"),
+            child: Text(suspender ? "Suspender" : "Reactivar"),
           ),
         ],
       ),
     );
 
-    if (eliminar != true) return;
+    if (confirmar != true) return;
 
     try {
-      await DatabaseService.eliminarProducto(producto.id!);
+      await DatabaseService.actualizarProducto(producto.id!, {
+        "activo": !suspender,
+      });
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(content: Text("Producto eliminado correctamente")),
+          SnackBar(
+            content: Text(
+              suspender ? "Producto suspendido" : "Producto reactivado",
+            ),
+          ),
         );
 
       cargarProductos();
@@ -153,12 +177,14 @@ class _ProductosPageState extends State<ProductosPage> {
         backgroundColor: const Color(0xff163A5F),
         foregroundColor: Colors.white,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: nuevoProducto,
-        backgroundColor: const Color(0xff163A5F),
-        icon: const Icon(Icons.add),
-        label: const Text("Nuevo Producto"),
-      ),
+      floatingActionButton: SesionActual.esAdmin
+          ? FloatingActionButton.extended(
+              onPressed: nuevoProducto,
+              backgroundColor: const Color(0xff163A5F),
+              icon: const Icon(Icons.add),
+              label: const Text("Nuevo Producto"),
+            )
+          : null,
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -225,6 +251,12 @@ class _ProductosPageState extends State<ProductosPage> {
                           ),
                           DataColumn(
                             label: Text(
+                              "Estado",
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
                               "Acciones",
                               style: TextStyle(fontWeight: FontWeight.bold),
                             ),
@@ -235,7 +267,9 @@ class _ProductosPageState extends State<ProductosPage> {
                             cells: [
                               DataCell(
                                 Text(producto.codigo),
-                                onTap: () => editarProducto(producto),
+                                onTap: SesionActual.esAdmin
+                                    ? () => editarProducto(producto)
+                                    : null,
                               ),
                               DataCell(Text(producto.nombre)),
                               DataCell(Text(producto.categoria)),
@@ -246,27 +280,41 @@ class _ProductosPageState extends State<ProductosPage> {
                               ),
                               DataCell(Text(producto.stock.toStringAsFixed(2))),
                               DataCell(
+                                EstadoBadge(
+                                  estado: producto.activo
+                                      ? "Activo"
+                                      : "Inactivo",
+                                ),
+                              ),
+                              DataCell(
                                 Row(
                                   children: [
-                                    IconButton(
-                                      tooltip: "Editar",
-                                      icon: const Icon(
-                                        Icons.edit,
-                                        color: Colors.blue,
-                                      ),
-                                      onPressed: () {
-                                        editarProducto(producto);
-                                      },
-                                    ),
                                     if (SesionActual.esAdmin)
                                       IconButton(
-                                        tooltip: "Eliminar",
+                                        tooltip: "Editar",
                                         icon: const Icon(
-                                          Icons.delete,
-                                          color: Colors.red,
+                                          Icons.edit,
+                                          color: Colors.blue,
                                         ),
                                         onPressed: () {
-                                          eliminarProducto(producto);
+                                          editarProducto(producto);
+                                        },
+                                      ),
+                                    if (SesionActual.esAdmin)
+                                      IconButton(
+                                        tooltip: producto.activo
+                                            ? "Suspender"
+                                            : "Reactivar",
+                                        icon: Icon(
+                                          producto.activo
+                                              ? Icons.block
+                                              : Icons.check_circle,
+                                          color: producto.activo
+                                              ? Colors.red
+                                              : Colors.green,
+                                        ),
+                                        onPressed: () {
+                                          alternarActivoProducto(producto);
                                         },
                                       ),
                                   ],

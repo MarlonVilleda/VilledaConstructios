@@ -6,6 +6,7 @@ import '../models/cliente.dart';
 
 import '../pdf/pdf_reporte.dart';
 
+import '../utils/colores.dart';
 import '../utils/guardar_archivo.dart';
 import '../widgets/buscador.dart';
 import '../widgets/titulo_pagina.dart';
@@ -307,7 +308,7 @@ class _ReporteClientesPageState extends State<ReporteClientesPage> {
                     child: SingleChildScrollView(
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(
-                          Colors.grey.shade200,
+                          context.colorFondoSuave,
                         ),
                         columns: const [
                           DataColumn(

@@ -11,6 +11,9 @@ class Backup {
     "configuracion",
     "empleados",
     "productos",
+    "categorias",
+    "proveedores",
+    "categorias_gasto",
     "proyectos",
     "gastos",
     "notas",
@@ -18,21 +21,33 @@ class Backup {
     "detalle_cotizacion",
     "facturas",
     "detalle_factura",
+    "abonos_factura",
     "pagos",
+    "deudas",
+    "abonos_deuda",
   ];
 
-  /// Descarga todas las tablas y arma el JSON del respaldo.
+  /// Descarga todas las tablas y arma el JSON del respaldo. Si una tabla
+  /// falla (por ejemplo, todavía no existe o no hay permiso), no se
+  /// detiene el respaldo completo: esa tabla queda vacía y se avisa.
   static Future<Map<String, dynamic>> generar() async {
     final resultado = <String, dynamic>{};
+    final fallidas = <String>[];
 
     for (final tabla in tablas) {
-      resultado[tabla] = await DatabaseService.obtenerTabla(tabla);
+      try {
+        resultado[tabla] = await DatabaseService.obtenerTabla(tabla);
+      } catch (e) {
+        resultado[tabla] = [];
+        fallidas.add(tabla);
+      }
     }
 
     return {
       "app": "constructora_villeda_erp",
       "version": 1,
       "generado": DateTime.now().toIso8601String(),
+      "tablas_fallidas": fallidas,
       "tablas": resultado,
     };
   }

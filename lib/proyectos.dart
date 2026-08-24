@@ -5,6 +5,7 @@ import 'models/gasto.dart';
 import 'models/proyecto.dart';
 import 'proyecto_form.dart';
 
+import 'utils/cache_local.dart';
 import 'utils/colores.dart';
 import 'utils/sesion_actual.dart';
 
@@ -43,17 +44,27 @@ class _ProyectosPageState extends State<ProyectosPage> {
       final datos = await DatabaseService.obtenerProyectos();
       final gastosDB = await DatabaseService.obtenerGastos();
 
+      await CacheLocal.guardar('proyectos', datos);
+      await CacheLocal.guardar('gastos', gastosDB);
+
       proyectos = datos.map((e) => Proyecto.fromMap(e)).toList();
       proyectosFiltrados = List.from(proyectos);
       gastos = gastosDB.map((e) => Gasto.fromMap(e)).toList();
     } catch (e) {
       debugPrint(e.toString());
 
-      if (!mounted) return;
+      final cacheProyectos = await CacheLocal.leer('proyectos');
+      final cacheGastos = await CacheLocal.leer('gastos');
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cacheProyectos != null) {
+        proyectos = cacheProyectos.map((e) => Proyecto.fromMap(e)).toList();
+        proyectosFiltrados = List.from(proyectos);
+        gastos = (cacheGastos ?? []).map((e) => Gasto.fromMap(e)).toList();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {

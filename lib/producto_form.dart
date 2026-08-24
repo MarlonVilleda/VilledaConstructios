@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'database.dart';
 import 'models/producto.dart';
+import 'utils/cache_local.dart';
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 
 import 'widgets/boton_guardar.dart';
 import 'widgets/titulo_pagina.dart';
@@ -73,34 +76,49 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
   Future<void> cargarSiguienteCodigo() async {
     try {
       final productosDB = await DatabaseService.obtenerProductos();
-
-      int mayor = 0;
-      for (final p in productosDB) {
-        final valor = int.tryParse((p["codigo"] ?? "").toString()) ?? 0;
-        if (valor > mayor) mayor = valor;
-      }
+      await CacheLocal.guardar('productos', productosDB);
 
       if (mounted) {
         setState(() {
-          codigoController.text = (mayor + 1).toString();
+          codigoController.text = (_mayorCodigo(productosDB) + 1).toString();
         });
       }
     } catch (e) {
+      // Sin conexión: se calcula el siguiente código con la última
+      // lista de productos guardada en este dispositivo.
+      final cache = await CacheLocal.leer('productos');
+
       if (!mounted) return;
 
-      codigoController.text = "";
+      if (cache != null) {
+        setState(() {
+          codigoController.text = (_mayorCodigo(cache) + 1).toString();
+        });
+      } else {
+        codigoController.text = "";
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text("No se pudo generar el código: $e")),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(content: Text("No se pudo generar el código: $e")),
+          );
+      }
     }
+  }
+
+  int _mayorCodigo(List<Map<String, dynamic>> productosDB) {
+    int mayor = 0;
+    for (final p in productosDB) {
+      final valor = int.tryParse((p["codigo"] ?? "").toString()) ?? 0;
+      if (valor > mayor) mayor = valor;
+    }
+    return mayor;
   }
 
   Future<void> cargarCategorias() async {
     try {
       final datos = await DatabaseService.obtenerCategorias();
+      await CacheLocal.guardar('categorias', datos);
 
       if (mounted) {
         setState(() {
@@ -108,18 +126,26 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
         });
       }
     } catch (e) {
+      final cache = await CacheLocal.leer('categorias');
+
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              "No se pudieron cargar las categorías: $e. "
-              "Verifica que la tabla 'categorias' exista en Supabase.",
+      if (cache != null) {
+        setState(() {
+          categorias = cache;
+        });
+      } else {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                "No se pudieron cargar las categorías: $e. "
+                "Verifica que la tabla 'categorias' exista en Supabase.",
+              ),
             ),
-          ),
-        );
+          );
+      }
     }
   }
 
@@ -231,13 +257,32 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
         observaciones: observacionesController.text.trim(),
       );
 
-      if (editando) {
-        await DatabaseService.actualizarProducto(
-          producto.id!,
-          producto.toMap(),
-        );
-      } else {
-        await DatabaseService.insertarProducto(producto.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => editando
+            ? DatabaseService.actualizarProducto(
+                producto.id!,
+                producto.toMap(),
+              )
+            : DatabaseService.insertarProducto(producto.toMap()),
+        tabla: 'productos',
+        tipo: editando ? 'editar' : 'crear',
+        datos: producto.toMap(),
+        id: editando ? producto.id : null,
+      );
+
+      if (!mounted) return;
+
+      if (fueOffline) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sin conexión: se guardó en este dispositivo y se "
+                "subirá automáticamente cuando haya señal",
+              ),
+            ),
+          );
       }
 
       if (!mounted) return;
@@ -270,7 +315,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
         padding: const EdgeInsets.all(20),
         child: Center(
           child: Container(
-            width: 800,
+            width: anchoTarjeta(context, 800),
             padding: const EdgeInsets.all(25),
             decoration: BoxDecoration(
               color: context.colorFondoTarjeta,

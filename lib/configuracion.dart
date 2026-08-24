@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'database.dart';
 import 'storage/subir_logo.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 import 'utils/validaciones.dart';
 
 class ConfiguracionPage extends StatefulWidget {
@@ -231,7 +232,7 @@ class _ConfiguracionPageState extends State<ConfiguracionPage> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: Container(
-                  width: 750,
+                  width: anchoTarjeta(context, 750),
                   padding: const EdgeInsets.all(30),
                   decoration: BoxDecoration(
                     color: context.colorFondoTarjeta,

@@ -1,20 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'configuracion.dart';
+import 'auditoria.dart';
+import 'busqueda_global.dart';
 import 'clientes.dart';
 import 'productos.dart';
 import 'empleados.dart';
 import 'proyectos.dart';
 import 'gastos.dart';
+import 'deudas.dart';
 import 'cotizaciones.dart';
 import 'facturas.dart';
 import 'database.dart';
 import 'reports/reportes_page.dart';
 import 'backup/backup_page.dart';
-import 'crear_usuario.dart';
+import 'backup/respaldo_automatico.dart';
+import 'gestion_usuarios.dart';
 import 'login.dart';
+import 'utils/cola_sincronizacion.dart';
+import 'utils/inactividad_controlador.dart';
 import 'utils/sesion_actual.dart';
-import 'utils/tema_controlador.dart';
 import 'widgets/grafica_ingresos_gastos.dart';
 import 'widgets/sidebar_principal.dart';
 import 'widgets/tarjeta_iva.dart';
@@ -27,8 +34,18 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// Debajo de este ancho, el menú lateral fijo (240px) ya no cabe
+  /// junto al contenido (celular, tablet en vertical) y pasa a ser un
+  /// Drawer deslizable en vez de estar siempre visible.
+  static const double _anchoMovil = 900;
+
   bool cargando = true;
+
+  Timer? _temporizadorSincronizacion;
 
   int clientes = 0;
   int productos = 0;
@@ -49,6 +66,39 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     cargarDashboard();
+
+    // Respaldo automático: se ejecuta solo (mejor esfuerzo, sin
+    // bloquear la carga del dashboard) y solo para admin, ya que
+    // Respaldo es una sección de administrador.
+    if (SesionActual.esAdmin) {
+      RespaldoAutomatico.ejecutarSiCorresponde();
+    }
+
+    // Modo offline: intenta subir lo que haya quedado pendiente (por
+    // ejemplo, gastos registrados sin conexión) cada vez que se abre
+    // el dashboard, y de ahí en adelante cada cierto tiempo mientras
+    // la app siga abierta.
+    WidgetsBinding.instance.addObserver(this);
+    ColaSincronizacion.actualizarContador();
+    ColaSincronizacion.sincronizar();
+    _temporizadorSincronizacion = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => ColaSincronizacion.sincronizar(),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ColaSincronizacion.sincronizar();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _temporizadorSincronizacion?.cancel();
+    super.dispose();
   }
 
   Future<void> cargarDashboard() async {
@@ -99,7 +149,11 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void cerrarSesion() {
-    SesionActual.rol = "admin";
+    InactividadControlador.detener();
+
+    SesionActual.usuario = "";
+    SesionActual.rol = "empleado";
+    SesionActual.modoOffline = false;
 
     Navigator.pushAndRemoveUntil(
       context,
@@ -111,67 +165,158 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    final anchoPantalla = MediaQuery.of(context).size.width;
+    final esMovil = anchoPantalla < _anchoMovil;
 
-    return Scaffold(
-      body: Row(
-        children: [
-          // Menú lateral fijo (siempre visible, en vez de Drawer).
-          SidebarPrincipal(
-            logoUrl: logoUrl,
-            onDashboard: () {},
-            onClientes: () => abrirPagina(const ClientesPage()),
-            onProductos: () => abrirPagina(const ProductosPage()),
-            onEmpleados: () => abrirPagina(const EmpleadosPage()),
-            onProyectos: () => abrirPagina(const ProyectosPage()),
-            onGastos: () => abrirPagina(const GastosPage()),
-            onCotizaciones: () => abrirPagina(const CotizacionesPage()),
-            onFacturas: () => abrirPagina(const FacturasPage()),
-            onReportes: () => abrirPagina(const ReportesPage()),
-            onRespaldo: () => abrirPagina(const BackupPage()),
-            onConfiguracion: () => abrirPagina(const ConfiguracionPage()),
-            onCrearUsuario: () => abrirPagina(const CrearUsuarioPage()),
-            onCerrarSesion: cerrarSesion,
+    final sidebar = SidebarPrincipal(
+      logoUrl: logoUrl,
+      onDashboard: () {
+        if (esMovil) Navigator.pop(context);
+      },
+      onClientes: () => abrirPagina(const ClientesPage()),
+      onProductos: () => abrirPagina(const ProductosPage()),
+      onEmpleados: () => abrirPagina(const EmpleadosPage()),
+      onProyectos: () => abrirPagina(const ProyectosPage()),
+      onGastos: () => abrirPagina(const GastosPage()),
+      onDeudas: () => abrirPagina(const DeudasPage()),
+      onCotizaciones: () => abrirPagina(const CotizacionesPage()),
+      onFacturas: () => abrirPagina(const FacturasPage()),
+      onReportes: () => abrirPagina(const ReportesPage()),
+      onRespaldo: () => abrirPagina(const BackupPage()),
+      onConfiguracion: () => abrirPagina(const ConfiguracionPage()),
+      onUsuarios: () => abrirPagina(const GestionUsuariosPage()),
+      onAuditoria: () => abrirPagina(const AuditoriaPage()),
+      onCerrarSesion: cerrarSesion,
+    );
+
+    final columnaContenido = Column(
+      children: [
+        // Barra superior (antes AppBar).
+        Container(
+          height: 64,
+          padding: EdgeInsets.symmetric(horizontal: esMovil ? 10 : 24),
+          decoration: BoxDecoration(
+            color: esOscuro ? const Color(0xff1E293B) : Colors.white,
+            border: Border(
+              bottom: BorderSide(
+                color: esOscuro
+                    ? const Color(0xff334155)
+                    : const Color(0xffE2E8F0),
+              ),
+            ),
           ),
-
-          Expanded(
-            child: Column(
-              children: [
-                // Barra superior (antes AppBar).
-                Container(
-                  height: 64,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  decoration: BoxDecoration(
-                    color: esOscuro ? const Color(0xff1E293B) : Colors.white,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: esOscuro
-                            ? const Color(0xff334155)
-                            : const Color(0xffE2E8F0),
-                      ),
-                    ),
+          child: Row(
+            children: [
+              if (esMovil)
+                IconButton(
+                  tooltip: "Menú",
+                  icon: Icon(
+                    Icons.menu,
+                    color: esOscuro
+                        ? const Color(0xff94A3B8)
+                        : const Color(0xff64748B),
                   ),
-                  child: Row(
-                    children: [
-                      Text(
-                        "Villeda Constructions ERP",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: esOscuro
-                              ? Colors.white
-                              : const Color(0xff0F172A),
+                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                )
+              else
+                const SizedBox(width: 14),
+              if (!esMovil)
+                Text(
+                  "VilledaConstructions ERP",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: esOscuro ? Colors.white : const Color(0xff0F172A),
+                  ),
+                ),
+              if (SesionActual.modoOffline) ...[
+                        const SizedBox(width: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.cloud_off,
+                                size: 14,
+                                color: Colors.orange,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                "Modo sin conexión",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.orange,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                      ],
+                      const SizedBox(width: 14),
+                      ValueListenableBuilder<int>(
+                        valueListenable: ColaSincronizacion.pendientes,
+                        builder: (context, pendientes, _) {
+                          if (pendientes == 0) return const SizedBox.shrink();
+
+                          return InkWell(
+                            onTap: () async {
+                              await ColaSincronizacion.sincronizar();
+                              await ColaSincronizacion.actualizarContador();
+                              cargarDashboard();
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.sync,
+                                    size: 14,
+                                    color: Colors.blue,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    "$pendientes pendiente(s)",
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.blue,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
                       const Spacer(),
                       IconButton(
-                        tooltip: esOscuro ? "Modo claro" : "Modo oscuro",
+                        tooltip: "Búsqueda Global",
                         icon: Icon(
-                          esOscuro ? Icons.light_mode : Icons.dark_mode,
+                          Icons.search,
                           color: esOscuro
                               ? const Color(0xff94A3B8)
                               : const Color(0xff64748B),
                         ),
-                        onPressed: TemaControlador.alternar,
+                        onPressed: () =>
+                            abrirPagina(const BusquedaGlobalPage()),
                       ),
                       IconButton(
                         tooltip: "Actualizar",
@@ -214,7 +359,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                 const SizedBox(height: 5),
 
                                 const Text(
-                                  "Resumen general de Villeda Constructions",
+                                  "Resumen general de VilledaConstructions",
 
                                   style: TextStyle(
                                     color: Colors.grey,
@@ -674,7 +819,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
                                 Center(
                                   child: Text(
-                                    "Villeda Constructions ERP v1.0",
+                                    "VilledaConstructions ERP v1.0",
 
                                     style: TextStyle(
                                       color: Colors.grey.shade600,
@@ -690,11 +835,20 @@ class _DashboardPageState extends State<DashboardPage> {
                           ),
                         ),
                 ),
+      ],
+    );
+
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: esMovil ? Drawer(child: sidebar) : null,
+      body: esMovil
+          ? columnaContenido
+          : Row(
+              children: [
+                sidebar,
+                Expanded(child: columnaContenido),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -724,7 +878,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 CircleAvatar(
                   radius: 30,
 
-                  backgroundColor: color.withOpacity(0.15),
+                  backgroundColor: color.withValues(alpha: 0.15),
 
                   child: Icon(icono, size: 34, color: color),
                 ),
@@ -776,7 +930,7 @@ class _DashboardPageState extends State<DashboardPage> {
             CircleAvatar(
               radius: 28,
 
-              backgroundColor: color.withOpacity(.15),
+              backgroundColor: color.withValues(alpha: .15),
 
               child: Icon(Icons.attach_money, color: color, size: 30),
             ),
@@ -796,133 +950,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 fontWeight: FontWeight.bold,
 
                 color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  //=========================================
-  // INDICADOR
-  //=========================================
-
-  Widget _indicador(String titulo, String valor, Color color, IconData icono) {
-    return Card(
-      elevation: 3,
-
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-
-              backgroundColor: color.withOpacity(.15),
-
-              child: Icon(icono, color: color),
-            ),
-
-            const SizedBox(width: 15),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-
-                children: [
-                  Text(
-                    titulo,
-
-                    style: const TextStyle(fontSize: 15, color: Colors.grey),
-                  ),
-
-                  const SizedBox(height: 4),
-
-                  Text(
-                    valor,
-
-                    style: const TextStyle(
-                      fontSize: 22,
-
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  //=========================================
-  // FORMATO MONEDA
-  //=========================================
-
-  String moneda(double valor) {
-    return "\$${valor.toStringAsFixed(2)}";
-  }
-
-  //=========================================
-  // TARJETA INFORMACION
-  //=========================================
-
-  Widget _infoCard(
-    String titulo,
-
-    String descripcion,
-
-    IconData icono,
-
-    Color color,
-  ) {
-    return Card(
-      elevation: 3,
-
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 25,
-
-              backgroundColor: color.withOpacity(.15),
-
-              child: Icon(icono, color: color),
-            ),
-
-            const SizedBox(width: 15),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-
-                children: [
-                  Text(
-                    titulo,
-
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-
-                      fontSize: 17,
-                    ),
-                  ),
-
-                  const SizedBox(height: 5),
-
-                  Text(
-                    descripcion,
-
-                    style: TextStyle(color: Colors.grey.shade700),
-                  ),
-                ],
               ),
             ),
           ],

@@ -13,6 +13,7 @@ class Producto {
 
   String imagen;
   String observaciones;
+  bool activo;
 
   Producto({
     this.id,
@@ -26,6 +27,7 @@ class Producto {
     this.stockMinimo = 0,
     this.imagen = "",
     this.observaciones = "",
+    this.activo = true,
   });
 
   factory Producto.fromMap(Map<String, dynamic> map) {
@@ -41,6 +43,7 @@ class Producto {
       stockMinimo: (map["stock_minimo"] ?? 0).toDouble(),
       imagen: map["imagen"] ?? "",
       observaciones: map["observaciones"] ?? "",
+      activo: map["activo"] ?? true,
     );
   }
 
@@ -56,6 +59,7 @@ class Producto {
       "stock_minimo": stockMinimo,
       "imagen": imagen,
       "observaciones": observaciones,
+      "activo": activo,
     };
   }
 }

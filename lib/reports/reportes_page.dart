@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'reporte_clientes.dart';
 import 'reporte_gastos.dart';
 import 'reporte_ingresos.dart';
+import 'reporte_iva.dart';
+import 'reporte_nomina.dart';
+import 'reporte_rentabilidad.dart';
 
 import '../widgets/titulo_pagina.dart';
 
@@ -41,6 +44,14 @@ class ReportesPage extends StatelessWidget {
                 ),
                 _tarjetaReporte(
                   context,
+                  titulo: "IVA",
+                  descripcion: "Resumen de IVA débito/crédito por período",
+                  icono: Icons.receipt_long,
+                  color: Colors.deepPurple,
+                  pagina: const ReporteIvaPage(),
+                ),
+                _tarjetaReporte(
+                  context,
                   titulo: "Gastos",
                   descripcion: "Gastos por proyecto y rango de fechas",
                   icono: Icons.attach_money,
@@ -54,6 +65,22 @@ class ReportesPage extends StatelessWidget {
                   icono: Icons.trending_up,
                   color: Colors.green,
                   pagina: const ReporteIngresosPage(),
+                ),
+                _tarjetaReporte(
+                  context,
+                  titulo: "Rentabilidad",
+                  descripcion: "Ingresos menos gastos, por proyecto",
+                  icono: Icons.pie_chart,
+                  color: Colors.purple,
+                  pagina: const ReporteRentabilidadPage(),
+                ),
+                _tarjetaReporte(
+                  context,
+                  titulo: "Nómina",
+                  descripcion: "Total pagado historicamente por empleado",
+                  icono: Icons.payments,
+                  color: Colors.teal,
+                  pagina: const ReporteNominaPage(),
                 ),
               ],
             ),

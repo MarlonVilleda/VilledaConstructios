@@ -156,12 +156,19 @@ class _FacturasPageState extends State<FacturasPage> {
     }
   }
 
-  Future<void> eliminarFactura(Factura factura) async {
-    final eliminar = await showDialog<bool>(
+  /// Por control interno, una factura nunca se borra: solo se anula
+  /// (queda registrada, pero marcada como "Anulada").
+  Future<void> anularFactura(Factura factura) async {
+    if (factura.estado == "Anulada") return;
+
+    final anular = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text("Eliminar Factura"),
-        content: Text("¿Desea eliminar la factura ${factura.numero}?"),
+        title: const Text("Anular Factura"),
+        content: Text(
+          "¿Desea anular la factura ${factura.numero}? Quedará "
+          "registrada, pero marcada como anulada.",
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -173,23 +180,25 @@ class _FacturasPageState extends State<FacturasPage> {
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
             ),
-            child: const Text("Eliminar"),
+            child: const Text("Anular"),
           ),
         ],
       ),
     );
 
-    if (eliminar != true) return;
+    if (anular != true) return;
 
     try {
-      await DatabaseService.eliminarFactura(factura.id!);
+      await DatabaseService.actualizarFactura(factura.id!, {
+        "estado": "Anulada",
+      });
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(content: Text("Factura eliminada correctamente")),
+          const SnackBar(content: Text("Factura anulada correctamente")),
         );
 
       cargarFacturas();
@@ -474,15 +483,16 @@ class _FacturasPageState extends State<FacturasPage> {
                                         cargarFacturas();
                                       },
                                     ),
-                                    if (SesionActual.esAdmin)
+                                    if (SesionActual.esAdmin &&
+                                        factura.estado != "Anulada")
                                       IconButton(
-                                        tooltip: "Eliminar",
+                                        tooltip: "Anular",
                                         icon: const Icon(
-                                          Icons.delete,
+                                          Icons.block,
                                           color: Colors.red,
                                         ),
                                         onPressed: () {
-                                          eliminarFactura(factura);
+                                          anularFactura(factura);
                                         },
                                       ),
                                     IconButton(

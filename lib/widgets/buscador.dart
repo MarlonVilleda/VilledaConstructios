@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../utils/responsive.dart';
+
 class Buscador extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
@@ -15,7 +17,7 @@ class Buscador extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 350,
+      width: anchoTarjeta(context, 350),
       child: TextField(
         controller: controller,
         onChanged: onChanged,

@@ -4,7 +4,10 @@ import 'package:flutter/services.dart';
 import 'database.dart';
 import 'models/cliente.dart';
 import 'models/proyecto.dart';
+import 'utils/cache_local.dart';
+import 'utils/cola_sincronizacion.dart';
 import 'utils/colores.dart';
+import 'utils/responsive.dart';
 
 import 'widgets/boton_guardar.dart';
 import 'widgets/titulo_pagina.dart';
@@ -60,18 +63,26 @@ class _ProyectoFormPageState extends State<ProyectoFormPage> {
   Future<void> cargarClientes() async {
     try {
       final datos = await DatabaseService.obtenerClientes();
+      await CacheLocal.guardar('clientes', datos);
 
       clientes = datos.map((e) => Cliente.fromMap(e)).toList();
-
-      if (widget.proyecto?.clienteId != null) {
-        try {
-          clienteSeleccionado = clientes.firstWhere(
-            (c) => c.id == widget.proyecto!.clienteId,
-          );
-        } catch (_) {}
-      }
     } catch (e) {
       debugPrint(e.toString());
+
+      // Sin conexión: se usa la última lista de clientes guardada en
+      // este dispositivo, para poder seguir registrando proyectos.
+      final cache = await CacheLocal.leer('clientes');
+      if (cache != null) {
+        clientes = cache.map((e) => Cliente.fromMap(e)).toList();
+      }
+    }
+
+    if (widget.proyecto?.clienteId != null) {
+      try {
+        clienteSeleccionado = clientes.firstWhere(
+          (c) => c.id == widget.proyecto!.clienteId,
+        );
+      } catch (_) {}
     }
 
     if (mounted) {
@@ -116,13 +127,32 @@ class _ProyectoFormPageState extends State<ProyectoFormPage> {
         observaciones: observacionesController.text.trim(),
       );
 
-      if (editando) {
-        await DatabaseService.actualizarProyecto(
-          proyecto.id!,
-          proyecto.toMap(),
-        );
-      } else {
-        await DatabaseService.insertarProyecto(proyecto.toMap());
+      final fueOffline = await ColaSincronizacion.intentarOEncolar(
+        operacion: () => editando
+            ? DatabaseService.actualizarProyecto(
+                proyecto.id!,
+                proyecto.toMap(),
+              )
+            : DatabaseService.insertarProyecto(proyecto.toMap()),
+        tabla: 'proyectos',
+        tipo: editando ? 'editar' : 'crear',
+        datos: proyecto.toMap(),
+        id: editando ? proyecto.id : null,
+      );
+
+      if (!mounted) return;
+
+      if (fueOffline) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Sin conexión: se guardó en este dispositivo y se "
+                "subirá automáticamente cuando haya señal",
+              ),
+            ),
+          );
       }
 
       if (!mounted) return;
@@ -170,7 +200,7 @@ class _ProyectoFormPageState extends State<ProyectoFormPage> {
               padding: const EdgeInsets.all(20),
               child: Center(
                 child: Container(
-                  width: 800,
+                  width: anchoTarjeta(context, 800),
                   padding: const EdgeInsets.all(25),
                   decoration: BoxDecoration(
                     color: context.colorFondoTarjeta,

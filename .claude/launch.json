@@ -4,8 +4,20 @@
     {
       "name": "flutter-web",
       "runtimeExecutable": "flutter",
-      "runtimeArgs": ["run", "-d", "chrome", "--web-port", "5959"],
+      "runtimeArgs": ["run", "-d", "web-server", "--web-port", "5959"],
       "port": 5959
+    },
+    {
+      "name": "sitio-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\claude\\static_server.js", "C:\\Users\\Administrador\\Documents\\Sitio Wed Constructora", "8642"],
+      "port": 8642
+    },
+    {
+      "name": "catalogo-mc-control",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\claude\\static_server.js", "C:\\Users\\Administrador\\Downloads\\Mc Control\\mc_control_flutter\\docs", "8643"],
+      "port": 8643
     }
   ]
 }

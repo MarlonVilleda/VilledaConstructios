@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'database.dart';
 import 'models/empleado.dart';
+import 'models/pago.dart';
 import 'empleado_form.dart';
 import 'pagos.dart';
+import 'reports/reporte_nomina.dart';
 
+import 'utils/cache_local.dart';
 import 'utils/colores.dart';
 import 'utils/sesion_actual.dart';
 
@@ -27,6 +30,12 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
 
   bool cargando = true;
 
+  // Historial semanal de pagos mostrado a un lado (panel lateral) al
+  // seleccionar un empleado, sin tener que salir de esta pantalla.
+  Empleado? empleadoSeleccionado;
+  List<Pago> pagosSeleccionado = [];
+  bool cargandoPagosSeleccionado = false;
+
   @override
   void initState() {
     super.initState();
@@ -40,17 +49,23 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
 
     try {
       final datos = await DatabaseService.obtenerEmpleados();
+      await CacheLocal.guardar('empleados', datos);
 
       empleados = datos.map((e) => Empleado.fromMap(e)).toList();
       empleadosFiltrados = List.from(empleados);
     } catch (e) {
       debugPrint(e.toString());
 
-      if (!mounted) return;
+      final cache = await CacheLocal.leer('empleados');
 
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      if (cache != null) {
+        empleados = cache.map((e) => Empleado.fromMap(e)).toList();
+        empleadosFiltrados = List.from(empleados);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
 
     if (mounted) {
@@ -77,6 +92,52 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
             empleado.dui.toLowerCase().contains(busqueda);
       }).toList();
     });
+  }
+
+  Future<void> seleccionarEmpleado(Empleado empleado) async {
+    setState(() {
+      empleadoSeleccionado = empleado;
+      cargandoPagosSeleccionado = true;
+    });
+
+    final claveCache = 'pagos_${empleado.id}';
+
+    try {
+      final datos = await DatabaseService.obtenerPagos(empleado.id!);
+      await CacheLocal.guardar(claveCache, datos);
+
+      pagosSeleccionado = datos.map((e) => Pago.fromMap(e)).toList();
+    } catch (e) {
+      final cache = await CacheLocal.leer(claveCache);
+
+      if (cache != null) {
+        pagosSeleccionado = cache.map((e) => Pago.fromMap(e)).toList();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        cargandoPagosSeleccionado = false;
+      });
+    }
+  }
+
+  /// Agrupa los pagos del empleado seleccionado por semana (o por
+  /// fecha si no se escribió una semana), del más reciente al más
+  /// antiguo, para mostrarlos como un historial simple.
+  List<MapEntry<String, double>> get historialSemanalSeleccionado {
+    final totalesPorSemana = <String, double>{};
+
+    for (final pago in pagosSeleccionado) {
+      final etiqueta = pago.semana.isEmpty ? pago.fechaPago : pago.semana;
+      totalesPorSemana[etiqueta] = (totalesPorSemana[etiqueta] ?? 0) + pago.total;
+    }
+
+    return totalesPorSemana.entries.toList();
   }
 
   Future<void> nuevoEmpleado() async {
@@ -154,6 +215,18 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
         title: const Text("Empleados"),
         backgroundColor: const Color(0xff163A5F),
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: "Reporte de Nómina",
+            icon: const Icon(Icons.payments),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ReporteNominaPage()),
+              );
+            },
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: nuevoEmpleado,
@@ -163,7 +236,39 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
       ),
       body: cargando
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _listaEmpleados(context)),
+                if (empleadoSeleccionado != null &&
+                    MediaQuery.of(context).size.width > 900)
+                  _PanelHistorialSemanal(
+                    empleado: empleadoSeleccionado!,
+                    cargando: cargandoPagosSeleccionado,
+                    historial: historialSemanalSeleccionado,
+                    onCerrar: () {
+                      setState(() {
+                        empleadoSeleccionado = null;
+                      });
+                    },
+                    onVerTodos: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PagosEmpleadoPage(
+                            empleado: empleadoSeleccionado!,
+                          ),
+                        ),
+                      ).then((_) => seleccionarEmpleado(empleadoSeleccionado!));
+                    },
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _listaEmpleados(BuildContext context) {
+    return SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,6 +322,7 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
                             empleado: empleado,
                             onEditar: () => editarEmpleado(empleado),
                             onEliminar: () => eliminarEmpleado(empleado),
+                            onHistorial: () => seleccionarEmpleado(empleado),
                             onPagos: () {
                               Navigator.push(
                                 context,
@@ -233,8 +339,7 @@ class _EmpleadosPageState extends State<EmpleadosPage> {
                   const SizedBox(height: 90),
                 ],
               ),
-            ),
-    );
+            );
   }
 
   @override
@@ -249,12 +354,14 @@ class _FilaEmpleado extends StatelessWidget {
   final VoidCallback onEditar;
   final VoidCallback onEliminar;
   final VoidCallback onPagos;
+  final VoidCallback onHistorial;
 
   const _FilaEmpleado({
     required this.empleado,
     required this.onEditar,
     required this.onEliminar,
     required this.onPagos,
+    required this.onHistorial,
   });
 
   String get _iniciales {
@@ -360,6 +467,15 @@ class _FilaEmpleado extends StatelessWidget {
             Row(
               children: [
                 IconButton(
+                  tooltip: "Historial semanal",
+                  icon: const Icon(
+                    Icons.history,
+                    color: Colores.violeta,
+                    size: 20,
+                  ),
+                  onPressed: onHistorial,
+                ),
+                IconButton(
                   tooltip: "Pagos",
                   icon: const Icon(
                     Icons.payments,
@@ -391,6 +507,136 @@ class _FilaEmpleado extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Panel lateral con el historial semanal de pagos del empleado
+/// seleccionado, para verlo sin salir de la pantalla de Empleados.
+class _PanelHistorialSemanal extends StatelessWidget {
+  final Empleado empleado;
+  final bool cargando;
+  final List<MapEntry<String, double>> historial;
+  final VoidCallback onCerrar;
+  final VoidCallback onVerTodos;
+
+  const _PanelHistorialSemanal({
+    required this.empleado,
+    required this.cargando,
+    required this.historial,
+    required this.onCerrar,
+    required this.onVerTodos,
+  });
+
+  double get totalHistorial =>
+      historial.fold(0, (suma, entrada) => suma + entrada.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 300,
+      decoration: BoxDecoration(
+        color: context.colorFondoTarjeta,
+        border: Border(left: BorderSide(color: context.colorBorde)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Historial semanal",
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: context.colorTextoPrincipal,
+                        ),
+                      ),
+                      Text(
+                        empleado.nombre,
+                        style: TextStyle(
+                          color: context.colorTextoSecundario,
+                          fontSize: 12,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: "Cerrar",
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: onCerrar,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: cargando
+                ? const Center(child: CircularProgressIndicator())
+                : historial.isEmpty
+                ? Center(
+                    child: Text(
+                      "Sin pagos registrados",
+                      style: TextStyle(color: context.colorTextoSecundario),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: historial.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final entrada = historial[index];
+
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          entrada.key,
+                          style: const TextStyle(fontSize: 13),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Text(
+                          "\$${entrada.value.toStringAsFixed(2)}",
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xff22C55E),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  "Total: \$${totalHistorial.toStringAsFixed(2)}",
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: context.colorTextoPrincipal,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: onVerTodos,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text("Ver todos los pagos"),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

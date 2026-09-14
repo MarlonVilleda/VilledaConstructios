@@ -27,6 +27,12 @@ const TABLAS = [
   "detalle_factura",
   "abonos_factura",
   "pagos",
+  "deudas",
+  "abonos_deuda",
+  "alquileres",
+  "pagos_alquiler",
+  "por_cobrar",
+  "abonos_por_cobrar",
 ];
 
 Deno.serve(async () => {

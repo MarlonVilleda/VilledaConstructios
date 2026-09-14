@@ -11,6 +11,8 @@ import 'empleados.dart';
 import 'proyectos.dart';
 import 'gastos.dart';
 import 'deudas.dart';
+import 'alquileres.dart';
+import 'por_cobrar.dart';
 import 'cotizaciones.dart';
 import 'facturas.dart';
 import 'database.dart';
@@ -22,8 +24,11 @@ import 'login.dart';
 import 'utils/cola_sincronizacion.dart';
 import 'utils/inactividad_controlador.dart';
 import 'utils/sesion_actual.dart';
+import 'utils/tema_controlador.dart';
+import 'widgets/centro_notificaciones.dart';
 import 'widgets/grafica_ingresos_gastos.dart';
 import 'widgets/sidebar_principal.dart';
+import 'widgets/tarjeta_balance_proyectos.dart';
 import 'widgets/tarjeta_iva.dart';
 import 'widgets/tarjeta_stock_bajo.dart';
 
@@ -179,6 +184,8 @@ class _DashboardPageState extends State<DashboardPage>
       onProyectos: () => abrirPagina(const ProyectosPage()),
       onGastos: () => abrirPagina(const GastosPage()),
       onDeudas: () => abrirPagina(const DeudasPage()),
+      onAlquileres: () => abrirPagina(const AlquileresPage()),
+      onPorCobrar: () => abrirPagina(const PorCobrarPage()),
       onCotizaciones: () => abrirPagina(const CotizacionesPage()),
       onFacturas: () => abrirPagina(const FacturasPage()),
       onReportes: () => abrirPagina(const ReportesPage()),
@@ -307,6 +314,11 @@ class _DashboardPageState extends State<DashboardPage>
                         },
                       ),
                       const Spacer(),
+                      CentroNotificaciones(
+                        colorIcono: esOscuro
+                            ? const Color(0xff94A3B8)
+                            : const Color(0xff64748B),
+                      ),
                       IconButton(
                         tooltip: "Búsqueda Global",
                         icon: Icon(
@@ -327,6 +339,16 @@ class _DashboardPageState extends State<DashboardPage>
                               : const Color(0xff64748B),
                         ),
                         onPressed: cargarDashboard,
+                      ),
+                      IconButton(
+                        tooltip: esOscuro ? "Modo claro" : "Modo oscuro",
+                        onPressed: TemaControlador.alternar,
+                        icon: Icon(
+                          esOscuro ? Icons.light_mode : Icons.dark_mode,
+                          color: esOscuro
+                              ? const Color(0xff94A3B8)
+                              : const Color(0xff64748B),
+                        ),
                       ),
                     ],
                   ),
@@ -500,6 +522,10 @@ class _DashboardPageState extends State<DashboardPage>
                                 const SizedBox(height: 35),
 
                                 const GraficaIngresosGastos(),
+
+                                const SizedBox(height: 20),
+
+                                const TarjetaBalanceProyectos(),
 
                                 const SizedBox(height: 20),
 

@@ -38,6 +38,8 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
 
   final nrcController = TextEditingController();
 
+  final giroController = TextEditingController();
+
   final observacionesController = TextEditingController();
 
   String tipoCliente = "Consumidor Final";
@@ -77,6 +79,8 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
 
       nrcController.text = widget.cliente!.nrc;
 
+      giroController.text = widget.cliente!.giro;
+
       observacionesController.text = widget.cliente!.observaciones;
 
       tipoCliente = widget.cliente!.tipoCliente;
@@ -105,6 +109,14 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
       final errorNrc = Validaciones.validarNrc(nrcController.text);
       if (errorNrc != null) {
         mostrarError(errorNrc);
+        return;
+      }
+
+      if (giroController.text.trim().isEmpty) {
+        mostrarError(
+          "Ingrese el giro o actividad económica (viene en la tarjeta "
+          "de IVA del cliente)",
+        );
         return;
       }
     } else {
@@ -148,6 +160,8 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
         nit: nitController.text,
 
         nrc: nrcController.text,
+
+        giro: giroController.text,
 
         telefono: telefonoController.text,
 
@@ -386,6 +400,20 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
                       ),
                     ],
                   ),
+
+                  const SizedBox(height: 20),
+
+                  TextField(
+                    controller: giroController,
+                    decoration: InputDecoration(
+                      labelText: "Giro o Actividad Económica",
+                      helperText: "Viene en la tarjeta de IVA del cliente",
+                      prefixIcon: const Icon(Icons.engineering),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
                 ] else ...[
                   TextField(
                     controller: duiController,
@@ -520,6 +548,8 @@ class _ClienteFormPageState extends State<ClienteFormPage> {
     nitController.dispose();
 
     nrcController.dispose();
+
+    giroController.dispose();
 
     observacionesController.dispose();
 

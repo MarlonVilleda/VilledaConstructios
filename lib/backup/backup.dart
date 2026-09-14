@@ -25,6 +25,10 @@ class Backup {
     "pagos",
     "deudas",
     "abonos_deuda",
+    "alquileres",
+    "pagos_alquiler",
+    "por_cobrar",
+    "abonos_por_cobrar",
   ];
 
   /// Descarga todas las tablas y arma el JSON del respaldo. Si una tabla

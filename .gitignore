@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Configuracion con claves/URL de Supabase -- nunca subir a Git.
+# Ver lib/env.example.dart para la plantilla.
+lib/env.dart
+
+# Cache local del CLI de Supabase (referencia de proyecto, host de
+# conexion, etc.) -- se regenera solo, no debe versionarse.
+supabase/.temp/

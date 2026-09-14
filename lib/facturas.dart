@@ -5,6 +5,7 @@ import 'abonos_factura.dart';
 import 'database.dart';
 import 'models/abono_factura.dart';
 import 'models/cliente.dart';
+import 'models/dte_documento.dart';
 import 'models/factura.dart';
 import 'models/proyecto.dart';
 import 'factura_form.dart';
@@ -335,6 +336,194 @@ class _FacturasPageState extends State<FacturasPage> {
     }
   }
 
+  /// Panel de Facturación Electrónica (DTE) de una factura, en modo
+  /// simulado: todavía no hay conexión real con el Ministerio de
+  /// Hacienda (falta la documentación oficial), así que este panel
+  /// solo prueba el flujo de estados con datos de ejemplo. Ver
+  /// supabase/functions/dte-generar, dte-transmitir y dte-anular.
+  Future<void> abrirDte(Factura factura) async {
+    final motivoController = TextEditingController();
+
+    DteDocumento? dte;
+    bool cargando = true;
+    bool procesando = false;
+    String? error;
+
+    Future<void> cargar(void Function(void Function()) setDialogState) async {
+      setDialogState(() {
+        cargando = true;
+        error = null;
+      });
+
+      try {
+        final datos = await DatabaseService.obtenerDteDeFactura(factura.id!);
+        dte = datos == null ? null : DteDocumento.fromMap(datos);
+      } catch (e) {
+        error = e.toString();
+      }
+
+      setDialogState(() {
+        cargando = false;
+      });
+    }
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            if (cargando && dte == null && error == null) {
+              cargar(setDialogState);
+            }
+
+            Future<void> ejecutar(Future<void> Function() accion) async {
+              setDialogState(() {
+                procesando = true;
+                error = null;
+              });
+
+              try {
+                await accion();
+                await cargar(setDialogState);
+              } catch (e) {
+                setDialogState(() {
+                  error = e.toString();
+                });
+              }
+
+              setDialogState(() {
+                procesando = false;
+              });
+            }
+
+            return AlertDialog(
+              title: Text("DTE de la factura ${factura.numero}"),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: const Text(
+                        "MODO PRUEBA: todavía no está conectado al "
+                        "Ministerio de Hacienda. Nada de esto es un "
+                        "documento tributario real.",
+                        style: TextStyle(fontSize: 12, color: Colors.brown),
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    if (cargando)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    else if (dte == null)
+                      const Text("Todavía no se ha generado un DTE.")
+                    else ...[
+                      Text(
+                        "Estado: ${dte!.estado}",
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      if (dte!.numeroControl != null)
+                        Text("N° control: ${dte!.numeroControl}"),
+                      if (dte!.codigoGeneracion != null)
+                        Text("Código generación: ${dte!.codigoGeneracion}"),
+                      if (dte!.selloRecepcion != null)
+                        Text("Sello: ${dte!.selloRecepcion}"),
+                      if (dte!.mensajeRespuesta != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          dte!.mensajeRespuesta!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ],
+                    if (error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(error!, style: const TextStyle(color: Colors.red)),
+                    ],
+                    if (dte != null && dte!.estado == "AUTHORIZED") ...[
+                      const SizedBox(height: 15),
+                      TextField(
+                        controller: motivoController,
+                        decoration: const InputDecoration(
+                          labelText: "Motivo de anulación",
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text("Cerrar"),
+                ),
+                if (!cargando && !procesando && dte == null)
+                  ElevatedButton(
+                    onPressed: () => ejecutar(
+                      () => DatabaseService.generarDte(factura.id!),
+                    ),
+                    child: const Text("Generar DTE (prueba)"),
+                  ),
+                if (!cargando && !procesando && dte?.estado == "GENERATED")
+                  ElevatedButton(
+                    onPressed: () => ejecutar(
+                      () => DatabaseService.transmitirDte(dte!.id!),
+                    ),
+                    child: const Text("Transmitir (simular)"),
+                  ),
+                if (!cargando &&
+                    !procesando &&
+                    dte?.estado == "AUTHORIZED" &&
+                    SesionActual.esAdmin)
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: motivoController.text.trim().isEmpty
+                        ? null
+                        : () => ejecutar(
+                            () => DatabaseService.anularDte(
+                              dte!.id!,
+                              motivoController.text.trim(),
+                            ),
+                          ),
+                    child: const Text("Anular"),
+                  ),
+                if (procesando)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    motivoController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -513,6 +702,18 @@ class _FacturasPageState extends State<FacturasPage> {
                                       ),
                                       onPressed: () {
                                         enviarPorWhatsApp(factura);
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip:
+                                          "Facturación Electrónica (DTE) "
+                                          "— modo prueba",
+                                      icon: const Icon(
+                                        Icons.verified_outlined,
+                                        color: Colors.indigo,
+                                      ),
+                                      onPressed: () {
+                                        abrirDte(factura);
                                       },
                                     ),
                                   ],

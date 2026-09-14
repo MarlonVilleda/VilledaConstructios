@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'env.dart';
 import 'login.dart';
 import 'utils/colores.dart';
 import 'utils/inactividad_controlador.dart';
@@ -14,8 +15,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'https://cndpuyifzjlgnljoatxl.supabase.co',
-    anonKey: 'sb_publishable_yIiaYE0_Rl-V_OB5NaqtYA_N6yk6Unt',
+    url: Env.supabaseUrl,
+    anonKey: Env.supabaseAnonKey,
   );
 
   await TemaControlador.cargar();

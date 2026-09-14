@@ -19,6 +19,11 @@ class Factura {
 
   String observaciones;
 
+  /// "Consumidor Final" o "Crédito Fiscal" -- determina el tipo de
+  /// documento tributario (y, más adelante, el tipo de DTE). Un
+  /// Crédito Fiscal requiere que el cliente tenga NIT y NRC.
+  String tipoDocumento;
+
   Factura({
     this.id,
     this.numero = "",
@@ -30,6 +35,7 @@ class Factura {
     this.estado = "Pendiente",
     this.fecha = "",
     this.observaciones = "",
+    this.tipoDocumento = "Consumidor Final",
   });
 
   factory Factura.fromMap(Map<String, dynamic> map) {
@@ -44,6 +50,7 @@ class Factura {
       estado: map["estado"] ?? "Pendiente",
       fecha: map["fecha"]?.toString() ?? "",
       observaciones: map["observaciones"] ?? "",
+      tipoDocumento: map["tipo_documento"] ?? "Consumidor Final",
     );
   }
 
@@ -58,6 +65,7 @@ class Factura {
       "estado": estado,
       "fecha": fecha,
       "observaciones": observaciones,
+      "tipo_documento": tipoDocumento,
     };
   }
 }

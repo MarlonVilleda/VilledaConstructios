@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'database.dart';
 import 'models/gasto.dart';
+import 'models/proyecto.dart';
 import 'gasto_form.dart';
 
 import 'utils/cache_local.dart';
@@ -25,6 +26,7 @@ class _GastosPageState extends State<GastosPage> {
 
   List<Gasto> gastos = [];
   List<Gasto> gastosFiltrados = [];
+  List<Proyecto> proyectos = [];
 
   bool cargando = true;
 
@@ -46,20 +48,27 @@ class _GastosPageState extends State<GastosPage> {
 
     try {
       final datos = await DatabaseService.obtenerGastos();
+      final proyectosDatos = await DatabaseService.obtenerProyectos();
       await CacheLocal.guardar('gastos', datos);
+      await CacheLocal.guardar('proyectos', proyectosDatos);
 
       gastos = datos.map((e) => Gasto.fromMap(e)).toList();
       gastosFiltrados = List.from(gastos);
+      proyectos = proyectosDatos.map((e) => Proyecto.fromMap(e)).toList();
     } catch (e) {
       debugPrint(e.toString());
 
       // Sin conexión: se muestra la última lista guardada en este
       // dispositivo en vez de un error.
       final cache = await CacheLocal.leer('gastos');
+      final cacheProyectos = await CacheLocal.leer('proyectos');
 
       if (cache != null) {
         gastos = cache.map((e) => Gasto.fromMap(e)).toList();
         gastosFiltrados = List.from(gastos);
+        proyectos = (cacheProyectos ?? [])
+            .map((e) => Proyecto.fromMap(e))
+            .toList();
       } else if (mounted) {
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
@@ -165,6 +174,32 @@ class _GastosPageState extends State<GastosPage> {
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(e.toString())));
     }
+  }
+
+  String nombreProyecto(int? proyectoId) {
+    if (proyectoId == null) return "Sin proyecto";
+
+    try {
+      return proyectos.firstWhere((p) => p.id == proyectoId).nombre;
+    } catch (_) {
+      return "Sin proyecto";
+    }
+  }
+
+  /// Agrupa el gasto total por proyecto (usa la lista completa, no la
+  /// filtrada por búsqueda, para que el desglose siempre refleje el
+  /// total real de cada proyecto).
+  List<MapEntry<String, double>> get gastoPorProyecto {
+    final mapa = <String, double>{};
+
+    for (final gasto in gastos) {
+      final nombre = nombreProyecto(gasto.proyectoId);
+      mapa[nombre] = (mapa[nombre] ?? 0) + gasto.monto;
+    }
+
+    final entradas = mapa.entries.toList();
+    entradas.sort((a, b) => b.value.compareTo(a.value));
+    return entradas;
   }
 
   Future<void> verComprobante(Gasto gasto) async {
@@ -273,6 +308,63 @@ class _GastosPageState extends State<GastosPage> {
               ],
             ),
             const SizedBox(height: 20),
+            if (!cargando && gastoPorProyecto.isNotEmpty) ...[
+              Text(
+                "Gastado por proyecto",
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: context.colorTextoPrincipal,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 62,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: gastoPorProyecto.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final entrada = gastoPorProyecto[i];
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.colorFondoSuave,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: context.colorBorde),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entrada.key,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.colorTextoSecundario,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            "\$${entrada.value.toStringAsFixed(2)}",
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xffEF4444),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
             if (cargando)
               const Expanded(child: Center(child: CircularProgressIndicator()))
             else
@@ -317,6 +409,12 @@ class _GastosPageState extends State<GastosPage> {
                           ),
                           DataColumn(
                             label: Text(
+                              "Proyecto",
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
                               "Monto",
                               style: TextStyle(fontWeight: FontWeight.bold),
                             ),
@@ -338,6 +436,7 @@ class _GastosPageState extends State<GastosPage> {
                               DataCell(Text(gasto.categoria)),
                               DataCell(Text(gasto.descripcion)),
                               DataCell(Text(gasto.proveedor)),
+                              DataCell(Text(nombreProyecto(gasto.proyectoId))),
                               DataCell(
                                 Text(
                                   "\$${gasto.monto.toStringAsFixed(2)}",

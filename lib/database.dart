@@ -103,14 +103,31 @@ class DatabaseService {
   /// Verifica si ya existe un usuario con ese nombre, para avisar antes
   /// de intentar crearlo (crear_usuario RPC solo falla del lado del
   /// servidor, con un mensaje menos claro para el usuario final).
+  ///
+  /// Usa la función `existe_usuario` (requiere
+  /// supabase_migracion_seguridad_usuarios.sql) en vez de leer la
+  /// tabla "usuarios" directo, porque esa tabla ya no es accesible
+  /// con la clave pública de la app.
   static Future<bool> existeUsuario(String usuario) async {
-    final datos = await _client
-        .from('usuarios')
-        .select('usuario')
-        .eq('usuario', usuario)
-        .maybeSingle();
+    try {
+      final resultado = await _client.rpc(
+        'existe_usuario',
+        params: {'p_usuario': usuario},
+      );
 
-    return datos != null;
+      return resultado == true;
+    } catch (_) {
+      // Todavía no se ha corrido supabase_migracion_seguridad_usuarios.sql:
+      // se usa la consulta directa de antes (funciona igual mientras la
+      // tabla no tenga RLS activado).
+      final datos = await _client
+          .from('usuarios')
+          .select('usuario')
+          .eq('usuario', usuario)
+          .maybeSingle();
+
+      return datos != null;
+    }
   }
 
   /// Crea un usuario nuevo llamando a `crear_usuario`, que hashea la
@@ -131,39 +148,88 @@ class DatabaseService {
     _registrarAuditoria('crear', 'usuarios', detalle: usuario);
   }
 
-  /// Lee el rol ("admin"/"empleado") directo de la tabla `usuarios`, sin
-  /// tocar la función `verificar_login`. Si la columna `rol` todavía no
-  /// existe (falta correr la migración) o el usuario no tiene rol
-  /// asignado, se asume "empleado" (menor privilegio) para no dejar
-  /// acceso de administrador abierto por error.
+  /// Lee el rol ("admin"/"empleado") de [usuario], sin tocar la función
+  /// `verificar_login`. Si el usuario no tiene rol asignado, se asume
+  /// "empleado" (menor privilegio) para no dejar acceso de
+  /// administrador abierto por error.
+  ///
+  /// Usa la función `obtener_rol_usuario` (requiere
+  /// supabase_migracion_seguridad_usuarios.sql) en vez de leer la
+  /// tabla "usuarios" directo, porque esa tabla ya no es accesible
+  /// con la clave pública de la app.
   static Future<String> obtenerRolUsuario(String usuario) async {
-    final datos = await _client
-        .from('usuarios')
-        .select('rol')
-        .eq('usuario', usuario)
-        .maybeSingle();
+    try {
+      final resultado = await _client.rpc(
+        'obtener_rol_usuario',
+        params: {'p_usuario': usuario},
+      );
 
-    return (datos?['rol'] as String?) ?? 'empleado';
+      return (resultado as String?) ?? 'empleado';
+    } catch (_) {
+      // Todavía no se ha corrido supabase_migracion_seguridad_usuarios.sql:
+      // se usa la consulta directa de antes (funciona igual mientras la
+      // tabla no tenga RLS activado).
+      final datos = await _client
+          .from('usuarios')
+          .select('rol')
+          .eq('usuario', usuario)
+          .maybeSingle();
+
+      return (datos?['rol'] as String?) ?? 'empleado';
+    }
   }
 
-  static Future<void> actualizarRolUsuario(String usuario, String rol) async {
-    await _client.from('usuarios').update({'rol': rol}).eq('usuario', usuario);
+  /// Cambia el rol de [usuarioObjetivo]. Exige la contraseña del admin
+  /// que hace el cambio ([adminUsuario]/[adminPassword]) porque, desde
+  /// supabase_migracion_seguridad_usuarios.sql, la tabla "usuarios" ya
+  /// no admite un UPDATE directo con la clave pública: cualquiera que
+  /// tuviera esa clave podía, antes, ascender a cualquier usuario a
+  /// administrador sin pasar por la app.
+  static Future<void> actualizarRolUsuario(
+    String adminUsuario,
+    String adminPassword,
+    String usuarioObjetivo,
+    String rolNuevo,
+  ) async {
+    await _client.rpc(
+      'actualizar_rol_usuario',
+      params: {
+        'p_admin_usuario': adminUsuario,
+        'p_admin_password': adminPassword,
+        'p_usuario_objetivo': usuarioObjetivo,
+        'p_rol_nuevo': rolNuevo,
+      },
+    );
     _registrarAuditoria(
       'cambiar_rol',
       'usuarios',
-      registroId: usuario,
-      detalle: "rol -> $rol",
+      registroId: usuarioObjetivo,
+      detalle: "rol -> $rolNuevo",
     );
   }
 
   /// Lista de usuarios para la pantalla de gestión (sin la contraseña).
+  ///
+  /// Usa la función `obtener_usuarios_admin` (requiere
+  /// supabase_migracion_seguridad_usuarios.sql) en vez de leer la
+  /// tabla "usuarios" directo, porque esa tabla ya no es accesible
+  /// con la clave pública de la app.
   static Future<List<Map<String, dynamic>>> obtenerUsuarios() async {
-    final datos = await _client
-        .from('usuarios')
-        .select('id, nombre, usuario, rol')
-        .order('nombre');
+    try {
+      final datos = await _client.rpc('obtener_usuarios_admin');
 
-    return List<Map<String, dynamic>>.from(datos);
+      return List<Map<String, dynamic>>.from(datos as List);
+    } catch (_) {
+      // Todavía no se ha corrido supabase_migracion_seguridad_usuarios.sql:
+      // se usa la consulta directa de antes (funciona igual mientras la
+      // tabla no tenga RLS activado).
+      final datos = await _client
+          .from('usuarios')
+          .select('id, nombre, usuario, rol')
+          .order('nombre');
+
+      return List<Map<String, dynamic>>.from(datos);
+    }
   }
 
   /// true si el usuario está temporalmente bloqueado por demasiados
@@ -788,6 +854,259 @@ class DatabaseService {
   static Future<void> eliminarAbonoDeuda(int id) async {
     await _client.from('abonos_deuda').delete().eq('id', id);
     _registrarAuditoria('eliminar', 'abonos_deuda', registroId: id);
+  }
+
+  //=========================================
+  // DTE (Facturación Electrónica) -- MODO SIMULADO
+  //=========================================
+  // Todavía no hay conexión real con el Ministerio de Hacienda: falta
+  // la documentación oficial (esquema JSON, endpoints, firma). Estos
+  // métodos solo leen/disparan el flujo de prueba de las Edge
+  // Functions dte-generar/dte-transmitir/dte-anular. Ver el comentario
+  // en cada una de esas funciones antes de usarlas para algo real.
+
+  /// El DTE más reciente de una factura (null si nunca se generó).
+  static Future<Map<String, dynamic>?> obtenerDteDeFactura(
+    int facturaId,
+  ) async {
+    final datos = await _client
+        .from('dte_documents')
+        .select()
+        .eq('factura_id', facturaId)
+        .order('creado_en', ascending: false)
+        .limit(1);
+
+    if (datos.isEmpty) return null;
+    return datos.first;
+  }
+
+  static Future<Map<String, dynamic>> generarDte(int facturaId) async {
+    final respuesta = await _client.functions.invoke(
+      'dte-generar',
+      body: {'factura_id': facturaId},
+    );
+
+    final datos = respuesta.data as Map<String, dynamic>;
+    if (datos['ok'] != true) {
+      throw Exception(datos['error'] ?? 'No se pudo generar el DTE');
+    }
+
+    return datos['dte'] as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> transmitirDte(int dteId) async {
+    final respuesta = await _client.functions.invoke(
+      'dte-transmitir',
+      body: {'dte_id': dteId},
+    );
+
+    final datos = respuesta.data as Map<String, dynamic>;
+    if (datos['ok'] != true) {
+      throw Exception(datos['error'] ?? 'No se pudo transmitir el DTE');
+    }
+
+    return datos['dte'] as Map<String, dynamic>;
+  }
+
+  static Future<void> anularDte(int dteId, String motivo) async {
+    final respuesta = await _client.functions.invoke(
+      'dte-anular',
+      body: {
+        'dte_id': dteId,
+        'motivo': motivo,
+        'usuario': SesionActual.usuario,
+      },
+    );
+
+    final datos = respuesta.data as Map<String, dynamic>;
+    if (datos['ok'] != true) {
+      throw Exception(datos['error'] ?? 'No se pudo anular el DTE');
+    }
+  }
+
+  //=========================================
+  // POR COBRAR (dinero que te deben) Y SUS ABONOS
+  //=========================================
+
+  static Future<List<Map<String, dynamic>>> obtenerPorCobrar() async {
+    final datos = await _client
+        .from('por_cobrar')
+        .select()
+        .order('fecha', ascending: false);
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  static Future<void> insertarPorCobrar(Map<String, dynamic> datos) async {
+    await _client.from('por_cobrar').insert(datos);
+    _registrarAuditoria(
+      'crear',
+      'por_cobrar',
+      detalle: datos['deudor']?.toString(),
+    );
+  }
+
+  static Future<void> actualizarPorCobrar(
+    int id,
+    Map<String, dynamic> datos,
+  ) async {
+    await _client.from('por_cobrar').update(datos).eq('id', id);
+    _registrarAuditoria('editar', 'por_cobrar', registroId: id);
+  }
+
+  static Future<void> eliminarPorCobrar(int id) async {
+    await _client.from('por_cobrar').delete().eq('id', id);
+    _registrarAuditoria('eliminar', 'por_cobrar', registroId: id);
+  }
+
+  static Future<List<Map<String, dynamic>>> obtenerAbonosPorCobrar() async {
+    final datos = await _client.from('abonos_por_cobrar').select();
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  static Future<List<Map<String, dynamic>>> obtenerAbonosPorCuenta(
+    int cuentaId,
+  ) async {
+    final datos = await _client
+        .from('abonos_por_cobrar')
+        .select()
+        .eq('cuenta_id', cuentaId)
+        .order('fecha');
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  static Future<void> insertarAbonoPorCobrar(
+    Map<String, dynamic> datos,
+  ) async {
+    await _client.from('abonos_por_cobrar').insert(datos);
+    _registrarAuditoria(
+      'crear',
+      'abonos_por_cobrar',
+      registroId: datos['cuenta_id'],
+      detalle: "monto: ${datos['monto']}",
+    );
+  }
+
+  static Future<void> eliminarAbonoPorCobrar(int id) async {
+    await _client.from('abonos_por_cobrar').delete().eq('id', id);
+    _registrarAuditoria('eliminar', 'abonos_por_cobrar', registroId: id);
+  }
+
+  //=========================================
+  // ALQUILERES (por proyecto) Y SUS PAGOS
+  //=========================================
+
+  static Future<List<Map<String, dynamic>>> obtenerAlquileres() async {
+    final datos = await _client
+        .from('alquileres')
+        .select()
+        .order('activo', ascending: false)
+        .order('descripcion');
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  static Future<void> insertarAlquiler(Map<String, dynamic> datos) async {
+    await _client.from('alquileres').insert(datos);
+    _registrarAuditoria(
+      'crear',
+      'alquileres',
+      detalle: datos['descripcion']?.toString(),
+    );
+  }
+
+  static Future<void> actualizarAlquiler(
+    int id,
+    Map<String, dynamic> datos,
+  ) async {
+    await _client.from('alquileres').update(datos).eq('id', id);
+    _registrarAuditoria('editar', 'alquileres', registroId: id);
+  }
+
+  static Future<void> eliminarAlquiler(int id) async {
+    await _client.from('alquileres').delete().eq('id', id);
+    _registrarAuditoria('eliminar', 'alquileres', registroId: id);
+  }
+
+  static Future<List<Map<String, dynamic>>> obtenerPagosAlquiler() async {
+    final datos = await _client.from('pagos_alquiler').select();
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  static Future<List<Map<String, dynamic>>> obtenerPagosPorAlquiler(
+    int alquilerId,
+  ) async {
+    final datos = await _client
+        .from('pagos_alquiler')
+        .select()
+        .eq('alquiler_id', alquilerId)
+        .order('fecha', ascending: false);
+
+    return List<Map<String, dynamic>>.from(datos);
+  }
+
+  /// Registra el pago de un mes de alquiler. Esto crea DOS registros:
+  /// un gasto normal (ligado al mismo proyecto del alquiler, para que
+  /// se descuente de ese proyecto igual que cualquier otro gasto) y el
+  /// pago de alquiler que queda enlazado a ese gasto, para llevar el
+  /// historial de qué meses ya se pagaron.
+  static Future<void> registrarPagoAlquiler({
+    required int alquilerId,
+    required int? proyectoId,
+    required String descripcion,
+    required String proveedor,
+    required double monto,
+    required String fecha,
+    String observaciones = "",
+  }) async {
+    final gastoInsertado = await _client
+        .from('gastos')
+        .insert({
+          'proyecto_id': proyectoId,
+          'categoria': 'Alquiler',
+          'descripcion': descripcion,
+          'proveedor': proveedor,
+          'monto': monto,
+          'fecha': fecha,
+          'observaciones': observaciones,
+        })
+        .select('id')
+        .single();
+
+    await _client.from('pagos_alquiler').insert({
+      'alquiler_id': alquilerId,
+      'gasto_id': gastoInsertado['id'],
+      'monto': monto,
+      'fecha': fecha,
+      'observaciones': observaciones,
+    });
+
+    _registrarAuditoria(
+      'crear',
+      'pagos_alquiler',
+      registroId: alquilerId,
+      detalle: "monto: $monto",
+    );
+  }
+
+  /// Elimina un pago de alquiler junto con el gasto que generó, para
+  /// que no quede un gasto "huérfano" contando en el proyecto.
+  static Future<void> eliminarPagoAlquiler(int id, int? gastoId) async {
+    await _client.from('pagos_alquiler').delete().eq('id', id);
+
+    if (gastoId != null) {
+      try {
+        await _client.from('gastos').delete().eq('id', gastoId);
+      } catch (_) {
+        // El pago de alquiler ya se borró; si el gasto ligado falla al
+        // borrarse (por ejemplo, ya no existe), no se detiene por eso.
+      }
+    }
+
+    _registrarAuditoria('eliminar', 'pagos_alquiler', registroId: id);
   }
 
   //=========================================

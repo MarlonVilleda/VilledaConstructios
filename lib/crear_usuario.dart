@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'database.dart';
 import 'utils/colores.dart';
 import 'utils/responsive.dart';
+import 'utils/sesion_actual.dart';
 
 class CrearUsuarioPage extends StatefulWidget {
   const CrearUsuarioPage({super.key});
@@ -22,6 +23,64 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
   bool guardando = false;
 
   String rolSeleccionado = "empleado";
+
+  Future<String?> pedirPasswordAdmin(String mensaje) {
+    final passwordController = TextEditingController();
+
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        String? error;
+
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text("Confirmar identidad"),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(mensaje, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 15),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: "Tu contraseña",
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text("Cancelar"),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (passwordController.text.isEmpty) {
+                      setDialogState(() {
+                        error = "Ingrese su contraseña";
+                      });
+                      return;
+                    }
+
+                    Navigator.pop(dialogContext, passwordController.text);
+                  },
+                  child: const Text("Confirmar"),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).whenComplete(passwordController.dispose);
+  }
 
   Future<void> crearAdministrador() async {
     if (nombreController.text.isEmpty ||
@@ -86,11 +145,39 @@ class _CrearUsuarioPageState extends State<CrearUsuarioPage> {
         passwordController.text,
       );
 
-      try {
-        await DatabaseService.actualizarRolUsuario(usuario, rolSeleccionado);
-      } catch (_) {
-        // Falta correr la migración de "rol" en Supabase: el usuario
-        // queda creado igual, solo sin rol asignado todavía.
+      // crear_usuario ya deja al usuario nuevo como "empleado" por
+      // defecto, así que solo hace falta un paso extra si se eligió
+      // "Administrador". Ese cambio de rol exige confirmar tu propia
+      // contraseña (ver supabase_migracion_seguridad_usuarios.sql).
+      if (rolSeleccionado == "admin") {
+        final passwordAdmin = await pedirPasswordAdmin(
+          "Vas a crear a \"$usuario\" como Administrador. Confirma tu "
+          "contraseña para continuar.",
+        );
+
+        if (passwordAdmin != null && mounted) {
+          try {
+            await DatabaseService.actualizarRolUsuario(
+              SesionActual.usuario,
+              passwordAdmin,
+              usuario,
+              "admin",
+            );
+          } catch (e) {
+            if (!mounted) return;
+
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    "El usuario se creó como Empleado: no se pudo "
+                    "asignar el rol de Administrador ($e)",
+                  ),
+                ),
+              );
+          }
+        }
       }
 
       if (!mounted) return;

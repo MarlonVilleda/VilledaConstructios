@@ -12,8 +12,10 @@ import 'utils/colores.dart';
 import 'utils/formatos.dart';
 import 'utils/responsive.dart';
 import 'utils/sesion_actual.dart';
+import 'utils/validaciones.dart';
 
 import 'widgets/boton_guardar.dart';
+import 'widgets/selector_cliente.dart';
 import 'widgets/selector_producto.dart';
 import 'widgets/titulo_pagina.dart';
 
@@ -31,6 +33,17 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
   final fechaController = TextEditingController();
   final observacionesController = TextEditingController();
 
+  // Datos del cliente, editables directo desde la factura (se guardan
+  // de vuelta en Clientes al guardar la factura).
+  final clienteEmpresaController = TextEditingController();
+  final clienteTelefonoController = TextEditingController();
+  final clienteCorreoController = TextEditingController();
+  final clienteDireccionController = TextEditingController();
+  final clienteDuiController = TextEditingController();
+  final clienteNitController = TextEditingController();
+  final clienteNrcController = TextEditingController();
+  final clienteGiroController = TextEditingController();
+
   bool editando = false;
   bool guardando = false;
   bool cargando = true;
@@ -39,6 +52,23 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
   Proyecto? proyectoSeleccionado;
 
   String estado = "Pendiente";
+  String tipoDocumento = "Consumidor Final";
+
+  /// Igual que en Clientes: Crédito Fiscal pide razón social + NIT +
+  /// NRC (con el formato oficial de El Salvador); Consumidor Final
+  /// solo pide DUI.
+  bool get esCreditoFiscal => tipoDocumento == "Credito Fiscal";
+
+  void cargarCamposCliente(Cliente cliente) {
+    clienteEmpresaController.text = cliente.empresa;
+    clienteTelefonoController.text = cliente.telefono;
+    clienteCorreoController.text = cliente.correo;
+    clienteDireccionController.text = cliente.direccion;
+    clienteDuiController.text = cliente.dui;
+    clienteNitController.text = cliente.nit;
+    clienteNrcController.text = cliente.nrc;
+    clienteGiroController.text = cliente.giro;
+  }
 
   bool aplicarIva = true;
 
@@ -71,6 +101,7 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
       fechaController.text = widget.factura!.fecha;
       observacionesController.text = widget.factura!.observaciones;
       estado = widget.factura!.estado;
+      tipoDocumento = widget.factura!.tipoDocumento;
     } else {
       fechaController.text = DateTime.now().toIso8601String().substring(0, 10);
 
@@ -102,6 +133,7 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
           clienteSeleccionado = clientes.firstWhere(
             (c) => c.id == widget.factura!.clienteId,
           );
+          cargarCamposCliente(clienteSeleccionado!);
         } catch (_) {}
 
         if (widget.factura!.proyectoId != null) {
@@ -241,6 +273,80 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
       return;
     }
 
+    // Mismas reglas que en Clientes: Crédito Fiscal exige razón
+    // social + NIT + NRC con formato oficial; Consumidor Final exige
+    // DUI con formato oficial.
+    if (esCreditoFiscal) {
+      if (clienteEmpresaController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text("Ingrese la razón social del cliente"),
+            ),
+          );
+        return;
+      }
+
+      final errorNit = Validaciones.validarNit(clienteNitController.text);
+      if (errorNit != null) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(errorNit)));
+        return;
+      }
+
+      final errorNrc = Validaciones.validarNrc(clienteNrcController.text);
+      if (errorNrc != null) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(errorNrc)));
+        return;
+      }
+
+      if (clienteGiroController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Ingrese el giro o actividad económica del cliente "
+                "(viene en su tarjeta de IVA)",
+              ),
+            ),
+          );
+        return;
+      }
+    } else {
+      final errorDui = Validaciones.validarDui(clienteDuiController.text);
+      if (errorDui != null) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(errorDui)));
+        return;
+      }
+    }
+
+    final errorCorreoCliente = Validaciones.validarCorreo(
+      clienteCorreoController.text,
+    );
+    if (errorCorreoCliente != null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(errorCorreoCliente)));
+      return;
+    }
+
+    final errorTelefonoCliente = Validaciones.validarTelefono(
+      clienteTelefonoController.text,
+    );
+    if (errorTelefonoCliente != null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(errorTelefonoCliente)));
+      return;
+    }
+
     if (detalle.isEmpty) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
@@ -311,6 +417,29 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
     });
 
     try {
+      // Los datos del cliente se editan aquí mismo, así que se
+      // guardan de vuelta en Clientes antes de guardar la factura.
+      final clienteActualizado = Cliente(
+        id: clienteSeleccionado!.id,
+        nombre: clienteSeleccionado!.nombre,
+        empresa: clienteEmpresaController.text.trim(),
+        tipoCliente: tipoDocumento,
+        dui: clienteDuiController.text.trim(),
+        nit: clienteNitController.text.trim(),
+        nrc: clienteNrcController.text.trim(),
+        giro: clienteGiroController.text.trim(),
+        telefono: clienteTelefonoController.text.trim(),
+        correo: clienteCorreoController.text.trim(),
+        direccion: clienteDireccionController.text.trim(),
+        observaciones: clienteSeleccionado!.observaciones,
+        activo: clienteSeleccionado!.activo,
+      );
+
+      await DatabaseService.actualizarCliente(
+        clienteActualizado.id!,
+        clienteActualizado.toMap(),
+      );
+
       final factura = Factura(
         id: widget.factura?.id,
         numero: numeroController.text.trim(),
@@ -322,6 +451,7 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
         estado: estado,
         fecha: fechaController.text,
         observaciones: observacionesController.text.trim(),
+        tipoDocumento: tipoDocumento,
       );
 
       if (editando) {
@@ -498,57 +628,97 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
 
                       const SizedBox(height: 20),
 
-                      DropdownButtonFormField<Cliente>(
-                        value: clienteSeleccionado,
+                      DropdownButtonFormField<String>(
+                        initialValue: tipoDocumento,
                         decoration: InputDecoration(
-                          labelText: "Cliente",
-                          prefixIcon: const Icon(Icons.person),
+                          labelText: "Tipo de Documento",
+                          helperText:
+                              "Crédito Fiscal pide razón social, NIT y "
+                              "NRC del cliente (formato oficial)",
+                          prefixIcon: const Icon(Icons.receipt_long),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        items: clientes.map((cliente) {
-                          return DropdownMenuItem(
-                            value: cliente,
-                            child: Text(cliente.nombre),
-                          );
-                        }).toList(),
+                        items: const [
+                          DropdownMenuItem(
+                            value: "Consumidor Final",
+                            child: Text("Consumidor Final"),
+                          ),
+                          DropdownMenuItem(
+                            value: "Credito Fiscal",
+                            child: Text("Crédito Fiscal"),
+                          ),
+                        ],
                         onChanged: (value) {
                           setState(() {
-                            clienteSeleccionado = value;
+                            tipoDocumento = value!;
                           });
                         },
                       ),
 
                       const SizedBox(height: 20),
 
-                      DropdownButtonFormField<Proyecto>(
-                        value: proyectoSeleccionado,
-                        decoration: InputDecoration(
-                          labelText: "Proyecto",
-                          prefixIcon: const Icon(Icons.home_work),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () async {
+                          final cliente = await seleccionarCliente(
+                            context,
+                            clientes,
+                          );
+
+                          if (cliente != null) {
+                            setState(() {
+                              clienteSeleccionado = cliente;
+                              cargarCamposCliente(cliente);
+                            });
+                          }
+
+                          // Por si se creó un cliente nuevo desde el
+                          // buscador: refresca la lista para que quede
+                          // disponible la próxima vez que se busque.
+                          try {
+                            final datos = await DatabaseService
+                                .obtenerClientes();
+                            clientes = datos
+                                .map((e) => Cliente.fromMap(e))
+                                .toList();
+                          } catch (_) {}
+                        },
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: "Cliente",
+                            prefixIcon: const Icon(Icons.person),
+                            suffixIcon: const Icon(Icons.search),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            clienteSeleccionado?.nombre ??
+                                "Toque para buscar un cliente",
+                            style: TextStyle(
+                              color: clienteSeleccionado == null
+                                  ? context.colorTextoSecundario
+                                  : null,
+                            ),
                           ),
                         ),
-                        items: [
-                          const DropdownMenuItem<Proyecto>(
-                            value: null,
-                            child: Text("Sin proyecto"),
-                          ),
-                          ...proyectos.map((proyecto) {
-                            return DropdownMenuItem(
-                              value: proyecto,
-                              child: Text(proyecto.nombre),
-                            );
-                          }),
-                        ],
-                        onChanged: (value) {
-                          setState(() {
-                            proyectoSeleccionado = value;
-                          });
-                        },
                       ),
+                      if (clienteSeleccionado != null) ...[
+                        const SizedBox(height: 15),
+                        _DatosCliente(
+                          esCreditoFiscal: esCreditoFiscal,
+                          empresaController: clienteEmpresaController,
+                          telefonoController: clienteTelefonoController,
+                          correoController: clienteCorreoController,
+                          direccionController: clienteDireccionController,
+                          duiController: clienteDuiController,
+                          nitController: clienteNitController,
+                          nrcController: clienteNrcController,
+                          giroController: clienteGiroController,
+                        ),
+                      ],
 
                       const SizedBox(height: 20),
 
@@ -630,6 +800,27 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
                                                       item["cantidad"]
                                                           as double,
                                                     );
+
+                                                if (producto.precioVenta <=
+                                                    0) {
+                                                  ScaffoldMessenger.of(
+                                                        context,
+                                                      )
+                                                      ..clearSnackBars()
+                                                      ..showSnackBar(
+                                                        SnackBar(
+                                                          backgroundColor:
+                                                              Colors.orange,
+                                                          content: Text(
+                                                            "\"${producto.nombre}\" "
+                                                            "no tiene precio "
+                                                            "asignado — "
+                                                            "revísalo en "
+                                                            "Productos",
+                                                          ),
+                                                        ),
+                                                      );
+                                                }
 
                                                 setState(() {
                                                   item["producto"] = producto;
@@ -954,8 +1145,180 @@ class _FacturaFormPageState extends State<FacturaFormPage> {
     numeroController.dispose();
     fechaController.dispose();
     observacionesController.dispose();
+    clienteEmpresaController.dispose();
+    clienteTelefonoController.dispose();
+    clienteCorreoController.dispose();
+    clienteDireccionController.dispose();
+    clienteDuiController.dispose();
+    clienteNitController.dispose();
+    clienteNrcController.dispose();
+    clienteGiroController.dispose();
     detalle.clear();
     super.dispose();
+  }
+}
+
+/// Datos fiscales del cliente elegido, editables aquí mismo (se
+/// guardan de vuelta en Clientes al guardar la factura). Cuando el
+/// Tipo de Documento es Crédito Fiscal pide razón social + NIT + NRC
+/// con el formato oficial de El Salvador; si es Consumidor Final pide
+/// DUI — exactamente las mismas reglas que la pantalla de Clientes.
+class _DatosCliente extends StatelessWidget {
+  final bool esCreditoFiscal;
+  final TextEditingController empresaController;
+  final TextEditingController telefonoController;
+  final TextEditingController correoController;
+  final TextEditingController direccionController;
+  final TextEditingController duiController;
+  final TextEditingController nitController;
+  final TextEditingController nrcController;
+  final TextEditingController giroController;
+
+  const _DatosCliente({
+    required this.esCreditoFiscal,
+    required this.empresaController,
+    required this.telefonoController,
+    required this.correoController,
+    required this.direccionController,
+    required this.duiController,
+    required this.nitController,
+    required this.nrcController,
+    required this.giroController,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.colorFondoSuave,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: context.colorBorde),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Datos del cliente para este documento",
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              color: context.colorTextoSecundario,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (esCreditoFiscal) ...[
+            TextField(
+              controller: empresaController,
+              decoration: const InputDecoration(
+                labelText: "Empresa (razón social)",
+                prefixIcon: Icon(Icons.business),
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: nitController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [NitInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: "NIT",
+                      hintText: "0000-000000-000-0",
+                      prefixIcon: Icon(Icons.credit_card),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: nrcController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: "NRC",
+                      prefixIcon: Icon(Icons.assignment),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: giroController,
+              decoration: const InputDecoration(
+                labelText: "Giro o Actividad Económica",
+                helperText: "Viene en la tarjeta de IVA del cliente",
+                prefixIcon: Icon(Icons.engineering),
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ] else
+            TextField(
+              controller: duiController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [DuiInputFormatter()],
+              decoration: const InputDecoration(
+                labelText: "DUI",
+                hintText: "00000000-0",
+                prefixIcon: Icon(Icons.badge),
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: telefonoController,
+                  decoration: const InputDecoration(
+                    labelText: "Teléfono",
+                    prefixIcon: Icon(Icons.phone),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: correoController,
+                  decoration: const InputDecoration(
+                    labelText: "Correo",
+                    prefixIcon: Icon(Icons.email),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: direccionController,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: "Dirección",
+              prefixIcon: Icon(Icons.location_on),
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

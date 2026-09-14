@@ -399,6 +399,20 @@ class _DialogoRegistrarAbonoState extends State<_DialogoRegistrarAbono> {
               return;
             }
 
+            if (widget.saldoSugerido > 0 && monto > widget.saldoSugerido) {
+              ScaffoldMessenger.of(context)
+                ..clearSnackBars()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      "El abono no puede ser mayor al saldo pendiente "
+                      "(\$${widget.saldoSugerido.toStringAsFixed(2)})",
+                    ),
+                  ),
+                );
+              return;
+            }
+
             Navigator.pop(
               context,
               AbonoDeuda(

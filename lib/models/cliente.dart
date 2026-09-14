@@ -7,6 +7,7 @@ class Cliente {
   String dui;
   String nit;
   String nrc;
+  String giro;
   String telefono;
   String correo;
   String direccion;
@@ -21,6 +22,7 @@ class Cliente {
     this.dui = "",
     this.nit = "",
     this.nrc = "",
+    this.giro = "",
     this.telefono = "",
     this.correo = "",
     this.direccion = "",
@@ -37,6 +39,7 @@ class Cliente {
       dui: map["dui"] ?? "",
       nit: map["nit"] ?? "",
       nrc: map["nrc"] ?? "",
+      giro: map["giro"] ?? "",
       telefono: map["telefono"] ?? "",
       correo: map["correo"] ?? "",
       direccion: map["direccion"] ?? "",
@@ -53,6 +56,7 @@ class Cliente {
       "dui": dui,
       "nit": nit,
       "nrc": nrc,
+      "giro": giro,
       "telefono": telefono,
       "correo": correo,
       "direccion": direccion,

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../database.dart';
 import '../models/abono_factura.dart';
+import '../models/alquiler.dart';
 import '../models/cotizacion.dart';
 import '../models/factura.dart';
+import '../models/pago_alquiler.dart';
 import '../models/producto.dart';
 import '../utils/colores.dart';
 import '../utils/responsive.dart';
@@ -128,6 +130,61 @@ class _CentroNotificacionesState extends State<CentroNotificaciones> {
             color: Colores.violeta,
             titulo: "Cotización ${cotizacion.numero} sin respuesta",
             subtitulo: "Lleva $dias día(s) como Pendiente",
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint(e.toString());
+    }
+
+    try {
+      // Alquileres cuyo día de pago del mes ya pasó (y no se ha
+      // registrado el pago de este mes) o está por llegar en los
+      // próximos 5 días.
+      final alquileresDB = await DatabaseService.obtenerAlquileres();
+      final pagosDB = await DatabaseService.obtenerPagosAlquiler();
+
+      final alquileres = alquileresDB
+          .map((e) => Alquiler.fromMap(e))
+          .where((a) => a.activo && a.diaPago != null)
+          .toList();
+
+      final pagos = pagosDB.map((e) => PagoAlquiler.fromMap(e)).toList();
+
+      final ahora = DateTime.now();
+
+      for (final alquiler in alquileres) {
+        final pagadoEsteMes = pagos.any((pago) {
+          if (pago.alquilerId != alquiler.id) return false;
+          final fecha = DateTime.tryParse(pago.fecha);
+          return fecha != null &&
+              fecha.year == ahora.year &&
+              fecha.month == ahora.month;
+        });
+
+        if (pagadoEsteMes) continue;
+
+        final fechaVencimiento = DateTime(
+          ahora.year,
+          ahora.month,
+          alquiler.diaPago!,
+        );
+        final diasParaVencer = fechaVencimiento.difference(ahora).inDays;
+
+        if (diasParaVencer > 5) continue;
+
+        final vencido = diasParaVencer < 0;
+
+        nuevasAlertas.add(
+          _Alerta(
+            icono: Icons.event_repeat,
+            color: vencido ? Colores.peligro : Colores.alerta,
+            titulo: "Alquiler: ${alquiler.descripcion}",
+            subtitulo: vencido
+                ? "Venció el día ${alquiler.diaPago} de este mes"
+                : diasParaVencer == 0
+                ? "Vence hoy (día ${alquiler.diaPago})"
+                : "Vence en $diasParaVencer día(s) (día ${alquiler.diaPago})",
           ),
         );
       }

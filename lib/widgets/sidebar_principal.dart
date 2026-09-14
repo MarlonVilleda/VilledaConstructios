@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../utils/sesion_actual.dart';
-import '../utils/tema_controlador.dart';
-
-import 'centro_notificaciones.dart';
 
 class _ItemMenu {
   final IconData icono;
@@ -31,6 +28,8 @@ class SidebarPrincipal extends StatelessWidget {
   final VoidCallback onProyectos;
   final VoidCallback onGastos;
   final VoidCallback onDeudas;
+  final VoidCallback onAlquileres;
+  final VoidCallback onPorCobrar;
   final VoidCallback onCotizaciones;
   final VoidCallback onFacturas;
   final VoidCallback onReportes;
@@ -50,6 +49,8 @@ class SidebarPrincipal extends StatelessWidget {
     required this.onProyectos,
     required this.onGastos,
     required this.onDeudas,
+    required this.onAlquileres,
+    required this.onPorCobrar,
     required this.onCotizaciones,
     required this.onFacturas,
     required this.onReportes,
@@ -105,6 +106,16 @@ class SidebarPrincipal extends StatelessWidget {
             icono: Icons.money_off,
             etiqueta: "Deudas",
             onTap: onDeudas,
+          ),
+          _ItemMenu(
+            icono: Icons.real_estate_agent,
+            etiqueta: "Alquileres",
+            onTap: onAlquileres,
+          ),
+          _ItemMenu(
+            icono: Icons.request_quote,
+            etiqueta: "Por Cobrar",
+            onTap: onPorCobrar,
           ),
           _ItemMenu(
             icono: Icons.inventory_2,
@@ -234,16 +245,6 @@ class SidebarPrincipal extends StatelessWidget {
                         ),
                       ),
                     ],
-                  ),
-                ),
-                CentroNotificaciones(colorIcono: colorTextoSecundario),
-                IconButton(
-                  tooltip: esOscuro ? "Modo claro" : "Modo oscuro",
-                  onPressed: TemaControlador.alternar,
-                  icon: Icon(
-                    esOscuro ? Icons.light_mode : Icons.dark_mode,
-                    size: 18,
-                    color: colorTextoSecundario,
                   ),
                 ),
               ],

@@ -4,6 +4,7 @@ import 'crear_usuario.dart';
 import 'database.dart';
 
 import 'utils/colores.dart';
+import 'utils/sesion_actual.dart';
 import 'widgets/titulo_pagina.dart';
 
 /// Gestión de usuarios (solo admin): ver quién tiene acceso, cambiar
@@ -60,9 +61,85 @@ class _GestionUsuariosPageState extends State<GestionUsuariosPage> {
     }
   }
 
+  /// Cambiar el rol de alguien (por ejemplo, ascender a administrador)
+  /// exige confirmar la contraseña de quien está haciendo el cambio,
+  /// igual que un login: así, ni siquiera con la clave pública de la
+  /// app se puede ascender a nadie sin conocer esa contraseña.
+  Future<String?> pedirPasswordAdmin(String mensaje) {
+    final passwordController = TextEditingController();
+
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        String? error;
+
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text("Confirmar identidad"),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(mensaje, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 15),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: "Tu contraseña",
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text("Cancelar"),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (passwordController.text.isEmpty) {
+                      setDialogState(() {
+                        error = "Ingrese su contraseña";
+                      });
+                      return;
+                    }
+
+                    Navigator.pop(dialogContext, passwordController.text);
+                  },
+                  child: const Text("Confirmar"),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).whenComplete(passwordController.dispose);
+  }
+
   Future<void> cambiarRol(String usuario, String rolNuevo) async {
+    final nombreRol = rolNuevo == "admin" ? "Administrador" : "Empleado";
+
+    final passwordAdmin = await pedirPasswordAdmin(
+      "Vas a cambiar el rol de \"$usuario\" a \"$nombreRol\". "
+      "Confirma tu contraseña para continuar.",
+    );
+
+    if (passwordAdmin == null || !mounted) return;
+
     try {
-      await DatabaseService.actualizarRolUsuario(usuario, rolNuevo);
+      await DatabaseService.actualizarRolUsuario(
+        SesionActual.usuario,
+        passwordAdmin,
+        usuario,
+        rolNuevo,
+      );
       cargarUsuarios();
     } catch (e) {
       if (!mounted) return;

@@ -1,0 +1,196 @@
+================================================================
+ TALLER DE AUDITORIA DE SISTEMAS - ESCENARIO C
+ Herramienta: WPScan (Auditoria de WordPress)
+================================================================
+ USO EXCLUSIVO EN EL LABORATORIO AUTORIZADO.
+ Reemplaza http://192.168.x.x por la URL/IP del objetivo del lab.
+ No ejecutar contra ningun sistema fuera del alcance autorizado.
+================================================================
+
+
+----------------------------------------------------------------
+0) PRERREQUISITOS DEL ENTORNO
+----------------------------------------------------------------
+
+# Ver version de WPScan (documentar en el Runbook)
+wpscan --version
+
+# Actualizar la base de datos de vulnerabilidades local
+wpscan --update
+
+# (Opcional) Registrar API token de WPScan para datos de CVE/WPVulnDB
+# Obtenido gratis en https://wpscan.com/api
+wpscan --url http://192.168.x.x --api-token TU_API_TOKEN
+
+# Instalacion (por si el equipo no la tiene)
+sudo gem install wpscan          # via RubyGems
+# o en Kali:
+sudo apt update && sudo apt install wpscan -y
+
+
+----------------------------------------------------------------
+FASE 1: ENUMERACION Y RECONOCIMIENTO DEL CMS
+----------------------------------------------------------------
+
+# Escaneo basico: detecta si es WordPress y version del Core
+wpscan --url http://192.168.x.x
+
+# Escaneo con deteccion de version del Core y cotejo de vulnerabilidades
+wpscan --url http://192.168.x.x --api-token TU_API_TOKEN
+
+# Enumeracion COMPLETA: plugins, temas y usuarios (la del enunciado)
+wpscan --url http://192.168.x.x --enumerate p,t,u
+
+# Desglose de cada opcion de --enumerate:
+#   vp  = plugins vulnerables            #   ap  = todos los plugins
+#   vt  = temas vulnerables              #   at  = todos los temas
+#   u   = usuarios (rango 1-10)          #   u1-30 = usuarios rango 1 a 30
+#   tt  = timthumbs                      #   cb  = config backups
+#   dbe = db exports                     #   m   = archivos de medios
+
+# Enumerar SOLO plugins vulnerables (mas rapido para la demo)
+wpscan --url http://192.168.x.x --enumerate vp --api-token TU_API_TOKEN
+
+# Enumerar TODOS los plugins (deteccion agresiva)
+wpscan --url http://192.168.x.x --enumerate ap --plugins-detection aggressive
+
+# Enumerar temas vulnerables
+wpscan --url http://192.168.x.x --enumerate vt --api-token TU_API_TOKEN
+
+# Enumerar usuarios validos del sistema
+wpscan --url http://192.168.x.x --enumerate u
+
+# Enumerar usuarios en un rango mas amplio
+wpscan --url http://192.168.x.x --enumerate u1-50
+
+# Forzar modo de deteccion de plugins (passive | aggressive | mixed)
+wpscan --url http://192.168.x.x --enumerate ap --plugins-detection mixed
+
+# Guardar toda la salida a un archivo para el Runbook (evidencia)
+wpscan --url http://192.168.x.x --enumerate p,t,u -o evidencia_recon.txt
+
+# Salida en formato JSON (util para adjuntar como evidencia)
+wpscan --url http://192.168.x.x --enumerate p,t,u -f json -o recon.json
+
+# Cambiar el User-Agent para evadir filtros basicos del lab
+wpscan --url http://192.168.x.x --random-user-agent
+
+
+----------------------------------------------------------------
+FASE 2: VALIDACION DE RIESGO
+----------------------------------------------------------------
+
+# Comprobar archivos sensibles expuestos manualmente
+curl -I http://192.168.x.x/readme.html
+curl -I http://192.168.x.x/xmlrpc.php
+curl -I http://192.168.x.x/wp-config.php.bak
+curl -I http://192.168.x.x/.wp-config.php.swp
+
+# Verificar si xmlrpc.php esta activo (respuesta esperada: "XML-RPC server accepts POST requests only.")
+curl http://192.168.x.x/xmlrpc.php
+
+# Listar metodos disponibles en xmlrpc (indica superficie de ataque)
+curl -X POST http://192.168.x.x/xmlrpc.php -d '<?xml version="1.0"?><methodCall><methodName>system.listMethods</methodName><params></params></methodCall>'
+
+# --- Fuerza bruta CONTROLADA con diccionario (solo lab) ---
+
+# Fuerza bruta sobre wp-login.php con un usuario conocido
+wpscan --url http://192.168.x.x --usernames admin --passwords /usr/share/wordlists/rockyou.txt
+
+# Fuerza bruta con lista de usuarios y diccionario propios del lab
+wpscan --url http://192.168.x.x --usernames usuarios.txt --passwords passwords.txt
+
+# Elegir explicitamente el metodo de ataque de contrasena
+#   wp-login  = formulario web (mas lento)
+#   xmlrpc    = via API XML-RPC (mas rapido)
+wpscan --url http://192.168.x.x -U admin -P rockyou.txt --password-attack wp-login
+wpscan --url http://192.168.x.x -U admin -P rockyou.txt --password-attack xmlrpc
+
+# Multi-hilo para acelerar (ajustar segun el lab)
+wpscan --url http://192.168.x.x -U admin -P rockyou.txt -t 20
+
+
+----------------------------------------------------------------
+FASE 3: HARDENING Y REMEDIACION
+----------------------------------------------------------------
+
+# --- A) Deshabilitar xmlrpc.php via .htaccess (Apache) ---
+# Anadir al .htaccess de la raiz de WordPress:
+#   <Files xmlrpc.php>
+#     Order Allow,Deny
+#     Deny from all
+#   </Files>
+
+# --- A) Bloquear xmlrpc.php en NGINX (dentro del server {}) ---
+#   location = /xmlrpc.php {
+#     deny all;
+#     access_log off;
+#     log_not_found off;
+#   }
+
+# --- B) Deshabilitar XML-RPC y ocultar version por functions.php del tema ---
+#   add_filter( 'xmlrpc_enabled', '__return_false' );
+#   remove_action( 'wp_head', 'wp_generator' );
+
+# --- C) Restringir la REST API a usuarios autenticados (functions.php) ---
+#   add_filter( 'rest_authentication_errors', function( $result ) {
+#       if ( ! is_user_logged_in() ) {
+#           return new WP_Error( 'rest_forbidden', 'Solo usuarios autenticados.', array( 'status' => 401 ) );
+#       }
+#       return $result;
+#   });
+
+# --- D) Ocultar readme.html y proteger wp-config (.htaccess) ---
+#   <Files readme.html>
+#     Require all denied
+#   </Files>
+#   <Files wp-config.php>
+#     Require all denied
+#   </Files>
+
+# --- E) Actualizar / eliminar plugins y temas vulnerables (WP-CLI) ---
+wp core update
+wp core update-db
+wp plugin update --all
+wp theme update --all
+wp plugin list --update=available
+wp plugin deactivate NOMBRE_PLUGIN
+wp plugin delete NOMBRE_PLUGIN
+wp theme delete NOMBRE_TEMA
+
+# --- F) Limitar intentos de login (rate limiting) via NGINX ---
+#   http { limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m; }
+#   location = /wp-login.php { limit_req zone=login burst=3 nodelay; ... }
+
+# --- G) Evitar enumeracion de usuarios por ?author=N (.htaccess) ---
+#   RewriteCond %{QUERY_STRING} author=\d
+#   RewriteRule ^ /? [L,R=301]
+
+# --- H) Instalar plugin de seguridad / 2FA (WP-CLI) ---
+wp plugin install wordfence --activate
+wp plugin install two-factor --activate
+wp plugin install limit-login-attempts-reloaded --activate
+
+
+----------------------------------------------------------------
+FASE 4: VERIFICACION POST-REMEDIACION
+----------------------------------------------------------------
+
+# Re-escanear para confirmar que los hallazgos quedaron mitigados
+wpscan --url http://192.168.x.x --enumerate p,t,u --api-token TU_API_TOKEN -o evidencia_post.txt
+
+# Confirmar que xmlrpc.php ya no responde (esperado: 403 Forbidden)
+curl -I http://192.168.x.x/xmlrpc.php
+
+# Confirmar que readme.html esta bloqueado (esperado: 403)
+curl -I http://192.168.x.x/readme.html
+
+# Confirmar que la REST API rechaza a no autenticados (esperado: 401)
+curl -I http://192.168.x.x/wp-json/wp/v2/users
+
+# Comparar evidencia antes vs despues
+diff evidencia_recon.txt evidencia_post.txt
+
+================================================================
+ FIN - Recuerda documentar comando, salida y analisis en el Runbook.
+================================================================

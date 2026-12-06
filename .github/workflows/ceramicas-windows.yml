@@ -1,0 +1,43 @@
+# Compila el programa para Windows (.exe) en los servidores de GitHub.
+# Se ejecuta en cada push a main/claude/* o manualmente desde la pestaña "Actions".
+# El resultado se descarga como "CeramicasElBrazil-Windows" (zip) al final del run.
+name: Cerámicas El Brazil - Windows (.exe)
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'ceramicas-el-brazil/**'
+      - '.github/workflows/ceramicas-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ceramicas-el-brazil
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build windows --release
+
+      - name: Empaquetar
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          Compress-Archive -Path "$out/*" -DestinationPath CeramicasElBrazil-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CeramicasElBrazil-Windows
+          path: ceramicas-el-brazil/CeramicasElBrazil-Windows.zip
+          retention-days: 30

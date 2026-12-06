@@ -12,3 +12,4 @@ analyzer:
     - ios/**
     - web/**
     - windows/**
+    - macos/**
